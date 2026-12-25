@@ -17,12 +17,6 @@ export const parameter = {
   compute: ({ value }) => value,
 };
 
-/** The number a parameter's text spells out, or null when it is a formula. */
-export function literalValue(source) {
-  const text = source.trim();
-  return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text) ? Number(text) : null;
-}
-
 export function install({ registry }) {
   registry.register(parameter);
 }
