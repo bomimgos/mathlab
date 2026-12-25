@@ -2,17 +2,17 @@
  * Draws a matrix: where it sends the basis vectors and the unit cube, and the directions it leaves alone.
  * The tips of the basis vectors can be dragged, which edits the columns of the matrix.
  */
-import { BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Matrix4, Plane, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Matrix4, Vector3 } from 'three';
 import { literalValue } from '../../core/literal.js';
 import { apply, column } from '../../math/linear.js';
 import { cross, length, scale } from '../../math/vec3.js';
+import { grab, moveFacing, roundedText } from '../../render/handles.js';
 import { Arrow, Dot } from '../../render/shapes.js';
 import { entryName } from './matrix-type.js';
 
 const AXES = [['e_1', '#ff8f7a'], ['e_2', '#8fd694'], ['e_3', '#9cc3ff']];
 const EIGEN = '#ffd35c', TURNING = '#d7a3ff';
 const REACH = 3; // half the length of an eigenvector line, and the radius of an eigenplane
-const GRAB_PIXELS = 14;
 
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => [n & 1, (n >> 1) & 1, n >> 2]);
 const FACES = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
@@ -107,17 +107,8 @@ export function createMatrixView({ id, labels }) {
     },
 
     pick(raycaster, pixelSize) {
-      const { ray } = raycaster;
-      grabbed = null;
-      let best = null;
-      tips.forEach((tip, j) => {
-        const along = offset.copy(tip.position).sub(ray.origin).dot(ray.direction);
-        const reach = GRAB_PIXELS * pixelSize(tip.position);
-        const miss = ray.distanceToPoint(tip.position);
-        if (along <= 0 || miss > reach || (best && best.miss < miss)) return;
-        grabbed = j;
-        best = { distance: along - reach, point: tip.position.toArray(), miss };
-      });
+      const best = grab(raycaster, pixelSize, tips);
+      grabbed = best?.index ?? null;
       if (best) return best;
       const [hit] = box.visible ? raycaster.intersectObject(faces, false) : [];
       return hit ? { distance: hit.distance, point: hit.point.toArray() } : null;
@@ -129,13 +120,10 @@ export function createMatrixView({ id, labels }) {
 
     /** Move the tip in the plane through it that faces the camera, then solve for the column of A. */
     drag(raycaster) {
-      raycaster.camera.getWorldDirection(offset);
-      plane.setFromNormalAndCoplanarPoint(offset, tips[grabbed].position);
-      const hit = raycaster.ray.intersectPlane(plane, target);
-      if (!hit) return null;
-      return Object.fromEntries(hit.toArray().map((x, i) => {
+      const place = moveFacing(raycaster, tips[grabbed].position);
+      return place && Object.fromEntries(place.map((x, i) => {
         const start = i === grabbed ? 1 - value.amount : 0;
-        return [entryName(i, grabbed), String(Math.round(((x - start) / value.amount) * 100) / 100 + 0)];
+        return [entryName(i, grabbed), roundedText((x - start) / value.amount)];
       }));
     },
 
@@ -146,7 +134,3 @@ export function createMatrixView({ id, labels }) {
     },
   };
 }
-
-const offset = new Vector3();
-const target = new Vector3();
-const plane = new Plane();

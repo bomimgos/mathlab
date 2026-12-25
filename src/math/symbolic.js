@@ -258,3 +258,14 @@ export function surfaceFormulas(trees) {
   const minor = (i, j) => sum(prod(ru[i], rv[j]), negative(prod(ru[j], rv[i])));
   return { ru, rv, normal: [minor(1, 2), minor(2, 0), minor(0, 1)], E: dot(ru, ru), F: dot(ru, rv), G: dot(rv, rv) };
 }
+
+/** Divergence and curl of a vector field, given its three components in normal form. */
+export function fieldFormulas(value) {
+  const d = (i, name) => differentiate(value[i], name);
+  const minus = (a, b) => sum(a, negative(b));
+  return {
+    value,
+    div: sum(d(0, 'x'), d(1, 'y'), d(2, 'z')),
+    curl: [minus(d(2, 'y'), d(1, 'z')), minus(d(0, 'z'), d(2, 'x')), minus(d(1, 'x'), d(0, 'y'))],
+  };
+}

@@ -1,0 +1,104 @@
+/**
+ * Level surfaces f(x, y, z) = c, by marching tetrahedra.
+ *
+ * A box is cut into small cubes and each cube into six tetrahedra around its long diagonal. The sign of
+ * f - c at the four corners of a tetrahedron says how the surface passes through: it separates one corner
+ * from three (a triangle) or two from two (a quadrilateral). Cubes have ambiguous cases, where several
+ * surfaces fit the same signs, and tetrahedra have none, so neighbours always agree and no gaps appear.
+ *
+ * Each vertex starts on a grid edge by linear interpolation. One or two Newton steps along the gradient,
+ *     p - (f - c) grad f / |grad f|^2,
+ * then put it on the true surface. The gradient is also the exact normal, because f does not change
+ * along the surface, so no direction in the surface has any part along grad f.
+ */
+const TETRAHEDRA = [[1, 3], [1, 5], [2, 3], [2, 6], [4, 5], [4, 6]].map(([p, q]) => [0, p, q, 7]); // bits of a corner are x, y, z
+
+/**
+ * For each set of corners above the level (a 4-bit number), the tetrahedron edges that the surface
+ * crosses, three per triangle, as pairs of positions in the tetrahedron.
+ */
+const CASES = Array.from({ length: 16 }, (_, signs) => {
+  const high = [0, 1, 2, 3].filter((k) => signs & (1 << k)), low = [0, 1, 2, 3].filter((k) => !(signs & (1 << k)));
+  if (high.length === 1) return low.map((k) => [high[0], k]);
+  if (high.length === 3) return high.map((k) => [low[0], k]);
+  if (high.length !== 2) return [];
+  const [a, b, c, d] = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([i, j]) => [high[i], low[j]]);
+  return [a, b, c, a, c, d];
+});
+
+/**
+ * @param {import('./field.js').ScalarField} field
+ * @param {number} level
+ * @param {number} reach the box is [-reach, reach] on every axis
+ * @param {number} n cubes per side
+ */
+export function levelSurface(field, level, reach, n) {
+  const side = n + 1, count = side ** 3, cell = (2 * reach) / n;
+  const xs = new Float64Array(count), ys = new Float64Array(count), zs = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    xs[i] = -reach + cell * (i % side);
+    ys[i] = -reach + cell * (Math.floor(i / side) % side);
+    zs[i] = -reach + cell * Math.floor(i / (side * side));
+  }
+  const [f] = field.sample(xs, ys, zs);
+  for (let i = 0; i < count; i++) f[i] -= level;
+  const offsets = Array.from({ length: 8 }, (_, bits) => (bits & 1) + ((bits >> 1) & 1) * side + (bits >> 2) * side * side);
+
+  const px = [], py = [], pz = [], indices = [];
+  // Every tetrahedron edge runs from a corner to one with more bits set, so (lower corner, difference in
+  // bits) names it uniquely, and triangles that meet share their vertices.
+  const known = new Int32Array(8 * count).fill(-1);
+  const vertex = (base, a, b) => {
+    if (a > b) [a, b] = [b, a];
+    const i = base + offsets[a], j = base + offsets[b], key = 8 * i + (a ^ b);
+    if (known[key] < 0) {
+      known[key] = px.length;
+      const t = f[i] / (f[i] - f[j]);
+      px.push(xs[i] + t * (xs[j] - xs[i])); py.push(ys[i] + t * (ys[j] - ys[i])); pz.push(zs[i] + t * (zs[j] - zs[i]));
+    }
+    return known[key];
+  };
+  for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const base = x + side * (y + side * z);
+    let above = 0, total = 0;
+    for (let corner = 0; corner < 8; corner++) { const value = f[base + offsets[corner]]; total += value; if (value > 0) above++; }
+    if (above === 0 || above === 8 || !Number.isFinite(total)) continue;
+    for (const corners of TETRAHEDRA) {
+      let signs = 0;
+      for (let k = 0; k < 4; k++) if (f[base + offsets[corners[k]]] > 0) signs |= 1 << k;
+      for (const [a, b] of CASES[signs]) indices.push(vertex(base, corners[a], corners[b]));
+    }
+  }
+
+  const X = Float64Array.from(px), Y = Float64Array.from(py), Z = Float64Array.from(pz);
+  let jet = field.sample(X, Y, Z, 1);
+  for (let step = 0; step < 2; step++) {
+    for (let i = 0; i < X.length; i++) {
+      const [gx, gy, gz] = [jet[1][i], jet[2][i], jet[3][i]];
+      const size = gx * gx + gy * gy + gz * gz, move = -(jet[0][i] - level) / size;
+      // Near a point where the gradient vanishes the step can be wild. Then interpolation is the better guess.
+      if (!(Math.abs(move) * Math.sqrt(size) < cell / 2)) continue;
+      X[i] += move * gx; Y[i] += move * gy; Z[i] += move * gz;
+    }
+    jet = field.sample(X, Y, Z, 1);
+  }
+
+  const positions = new Float32Array(3 * X.length), normals = new Float32Array(3 * X.length);
+  for (let i = 0; i < X.length; i++) {
+    positions[3 * i] = X[i]; positions[3 * i + 1] = Y[i]; positions[3 * i + 2] = Z[i];
+    const gx = jet[1][i], gy = jet[2][i], gz = jet[3][i], size = Math.sqrt(gx * gx + gy * gy + gz * gz);
+    if (size > 0 && size < Infinity) { normals[3 * i] = gx / size; normals[3 * i + 1] = gy / size; normals[3 * i + 2] = gz / size; }
+  }
+  // Turn each triangle so that its front faces the way f increases.
+  const triangles = Uint32Array.from(indices);
+  for (let t = 0; t < triangles.length; t += 3) {
+    const a = 3 * triangles[t], b = 3 * triangles[t + 1], c = 3 * triangles[t + 2];
+    const ex = positions[b] - positions[a], ey = positions[b + 1] - positions[a + 1], ez = positions[b + 2] - positions[a + 2];
+    const gx = positions[c] - positions[a], gy = positions[c + 1] - positions[a + 1], gz = positions[c + 2] - positions[a + 2];
+    const facing = (ey * gz - ez * gy) * (normals[a] + normals[b] + normals[c])
+      + (ez * gx - ex * gz) * (normals[a + 1] + normals[b + 1] + normals[c + 1])
+      + (ex * gy - ey * gx) * (normals[a + 2] + normals[b + 2] + normals[c + 2]);
+    if (facing < 0) { triangles[t + 1] = c / 3; triangles[t + 2] = b / 3; }
+  }
+  return { positions, normals, indices: triangles };
+}

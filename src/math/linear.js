@@ -129,3 +129,22 @@ function facingUp(v) {
   const clean = v.map((x) => (Math.abs(x) < 1e-15 ? 0 : x));
   return (clean.findLast((x) => Math.abs(x) > 1e-9) ?? 1) < 0 ? scale(clean, -1).map((x) => x + 0) : clean;
 }
+
+/**
+ * The exponential e^M, which solves r' = M r: after time 1 the point r has moved to e^M r.
+ *
+ * The defining series 1 + M + M^2/2 + ... converges fast only for small M, so it is applied to M / 2^k and
+ * the result is squared k times, using e^M = (e^(M/2))^2.
+ */
+export function exponential(m) {
+  const halvings = Math.max(0, Math.ceil(Math.log2(norm(m) * 4 || 1)));
+  if (!(halvings < 1000)) return null; // undefined entries, or too large for the result to be a number
+  const small = combine(2 ** -halvings, m, 0, IDENTITY);
+  let term = IDENTITY, total = IDENTITY;
+  for (let k = 1; k <= 14; k++) {
+    term = combine(1 / k, multiply(term, small), 0, IDENTITY);
+    total = combine(1, total, 1, term);
+  }
+  for (let k = 0; k < halvings; k++) total = multiply(total, total);
+  return total;
+}

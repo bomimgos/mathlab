@@ -22,7 +22,9 @@ export function createOutliner({ document: doc, evaluator, selection, definePara
       onclick: () => doc.transact('Show or hide', (edit) => edit.setVisible(id, !doc.get(id).visible)),
     });
     const button = h('button', { type: 'button', class: 'pick', onclick: select }, swatch, name);
-    const element = h('li', { class: 'object' }, button, eye);
+    // Nothing to hide where nothing is drawn, as for a scalar field.
+    const drawn = doc.registry.get(doc.get(id).type).createView;
+    const element = h('li', { class: 'object' }, button, drawn && eye);
     return {
       element,
       update(object, { error }) {

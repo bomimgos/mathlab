@@ -1,11 +1,14 @@
 /** Markers that keep a constant size on screen, so they stay readable at every zoom level. */
-import { CanvasTexture, ConeGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3 } from 'three';
+import { CanvasTexture, ConeGeometry, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, SphereGeometry, Sprite, SpriteMaterial, Quaternion, SRGBColorSpace, Vector2, Vector3 } from 'three';
 
 // Built once and shared. Unit shapes along +y with their base at the origin.
 const shaftShape = new CylinderGeometry(1, 1, 1, 12).translate(0, 0.5, 0);
 const headShape = new ConeGeometry(1, 1, 20).translate(0, 0.5, 0);
 const ballShape = new SphereGeometry(1, 24, 16);
+// A whole arrow of length 1, turned from its outline so that thousands of them are one draw call.
+const arrowShape = new LatheGeometry([[0, 0], [0.03, 0], [0.03, 0.66], [0.1, 0.66], [0, 1]].map(([r, y]) => new Vector2(r, y)), 10);
 const Y = new Vector3(0, 1, 0);
+const THIN = 1e-6; // stands for 0, which would make a matrix that cannot be inverted
 
 export class Arrow extends Group {
   #length = 0;
@@ -25,6 +28,8 @@ export class Arrow extends Group {
     this.#direction.fromArray(vector);
     this.#length = this.#direction.length();
     this.visible = this.#length > 0 && Number.isFinite(this.#length);
+    this.shaft.scale.set(THIN, this.#length || THIN, THIN); // true extent until frame() sets the thickness
+    this.head.scale.setScalar(THIN);
     if (this.visible) this.quaternion.setFromUnitVectors(Y, this.#direction.divideScalar(this.#length));
   }
 
@@ -44,6 +49,7 @@ export class Dot extends Mesh {
   constructor(color, pixels) {
     super(ballShape, new MeshBasicMaterial({ color }));
     this.pixels = pixels;
+    this.scale.setScalar(THIN);
   }
 
   frame(pixelSize) { this.scale.setScalar(this.pixels * pixelSize(this.position)); }
@@ -86,3 +92,59 @@ export class TextSprite extends Sprite {
     this.material.dispose();
   }
 }
+
+/** Many arrows drawn together. */
+export class ArrowSet extends Group {
+  #arrows = [];
+  #mesh = null;
+
+  /** @param {{pixels?: number}} [options] with `pixels`, only a head of that length on screen is drawn */
+  constructor({ pixels = null } = {}) {
+    super();
+    this.pixels = pixels;
+    this.material = new MeshBasicMaterial();
+  }
+
+  /** @param {{point: number[], vector: number[], color: number[]}[]} arrows vectors are drawn true to scale from their point */
+  set(arrows) {
+    this.#arrows = arrows;
+    if (!this.#mesh || this.#mesh.instanceMatrix.count < arrows.length) {
+      this.#mesh?.dispose();
+      this.clear();
+      this.#mesh = new InstancedMesh(this.pixels ? headShape : arrowShape, this.material, Math.max(16, arrows.length));
+      this.#mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(3 * this.#mesh.instanceMatrix.count), 3);
+      this.#mesh.frustumCulled = false;
+      this.add(this.#mesh);
+    }
+    arrows.forEach(({ color }, i) => this.#mesh.instanceColor.array.set(color, 3 * i));
+    this.#mesh.instanceColor.needsUpdate = true;
+    this.#mesh.count = arrows.length;
+    this.#place(() => 0); // screen-sized heads get their size in frame()
+  }
+
+  #place(pixelSize) {
+    this.#arrows.forEach(({ point, vector }, i) => {
+      direction.fromArray(vector);
+      const length = direction.length();
+      position.fromArray(point);
+      turn.setFromUnitVectors(Y, length > 0 ? direction.divideScalar(length) : Y);
+      if (this.pixels) {
+        const size = length > 0 ? this.pixels * pixelSize(position) : 0;
+        position.addScaledVector(direction, -size / 2);
+        stretch.set(size * 0.36, size, size * 0.36);
+      } else stretch.setScalar(length);
+      this.#mesh.setMatrixAt(i, matrix.compose(position, turn, stretch));
+    });
+    this.#mesh.instanceMatrix.needsUpdate = true;
+    this.#mesh.boundingBox = this.#mesh.boundingSphere = null;
+  }
+
+  frame(pixelSize) { if (this.pixels && this.#mesh) this.#place(pixelSize); }
+
+  dispose() {
+    this.#mesh?.dispose();
+    this.material.dispose();
+  }
+}
+
+const direction = new Vector3(), position = new Vector3(), stretch = new Vector3(), turn = new Quaternion(), matrix = new Matrix4();

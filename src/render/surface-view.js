@@ -1,4 +1,4 @@
-/** Draws any value of kind 'surface', whichever module produced it. Its settings are in surface-props.js. */
+/** The look of surfaces, and the view of any value of kind 'surface', whichever module produced it. */
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial, Vector2 } from 'three';
 import { refineRayHit, tessellate } from '../math/surface.js';
 
@@ -12,10 +12,13 @@ const LINES = 16; // parameter lines across the domain in each direction
 const vertexShader = /* glsl */ `
   uniform vec2 low;
   uniform vec2 span;
+  attribute vec3 paint;
   varying vec3 surfaceNormal;
   varying vec3 toCamera;
   varying vec2 cell;
+  varying vec3 painted;
   void main() {
+    painted = paint;
     vec4 place = modelViewMatrix * vec4(position, 1.0);
     surfaceNormal = normalMatrix * normal;
     toCamera = isOrthographic ? vec3(0.0, 0.0, 1.0) : -place.xyz;
@@ -30,11 +33,15 @@ const fragmentShader = /* glsl */ `
   varying vec3 surfaceNormal;
   varying vec3 toCamera;
   varying vec2 cell;
+  varying vec3 painted;
+  uniform float usePaint;
   void main() {
     vec3 view = normalize(toCamera);
     vec3 normal = normalize(surfaceNormal) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 grey = vec3(dot(color, vec3(0.2126, 0.7152, 0.0722)));
     vec3 base = gl_FrontFacing ? color : mix(color, grey, 0.6) * 0.8;
+
+    base = mix(base, painted, usePaint); // the same on both sides, because it shows data
 
     vec3 light = normalize(vec3(0.35, 0.55, 1.0));
     float diffuse = max(dot(normal, light), 0.0);
@@ -42,7 +49,7 @@ const fragmentShader = /* glsl */ `
     float shine = pow(max(dot(normal, normalize(light + view)), 0.0), 48.0);
     vec3 shaded = base * (0.16 + 0.85 * diffuse + 0.18 * fill) + 0.12 * shine;
 
-    vec2 width = fwidth(cell);
+    vec2 width = max(fwidth(cell), 1e-6);
     vec2 edge = 1.0 - min(abs(fract(cell - 0.5) - 0.5) / (width * 1.1), 1.0);
     edge *= 1.0 - smoothstep(0.2, 0.6, width);
     shaded = mix(shaded, shaded * 0.35, max(edge.x, edge.y) * 0.75 * lines);
@@ -53,16 +60,36 @@ const fragmentShader = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
-export function createSurfaceView() {
-  const material = new ShaderMaterial({
+/** @returns {ShaderMaterial} set `usePaint` to 1 to take colours from a `paint` attribute */
+export function surfaceMaterial() {
+  return new ShaderMaterial({
     vertexShader, fragmentShader, side: DoubleSide,
     // Push the surface back very slightly, so that lines and planes touching it are not lost in it.
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     uniforms: {
-      color: { value: new Color() }, opacity: { value: 1 }, lines: { value: 1 }, selected: { value: 0 },
+      color: { value: new Color() }, opacity: { value: 1 }, lines: { value: 1 }, selected: { value: 0 }, usePaint: { value: 0 },
       low: { value: new Vector2() }, span: { value: new Vector2(1, 1) },
     },
   });
+}
+
+/** Apply the settings from surface-props.js. */
+export function styleSurface(material, { color, opacity, lines }, selected) {
+  const { uniforms } = material;
+  if (color) uniforms.color.value.set(color);
+  uniforms.opacity.value = opacity;
+  uniforms.lines.value = lines ? 1 : 0;
+  uniforms.selected.value = selected ? 1 : 0;
+  const transparent = opacity < 1;
+  if (material.transparent !== transparent) {
+    material.transparent = transparent;
+    material.depthWrite = !transparent;
+    material.needsUpdate = true;
+  }
+}
+
+export function createSurfaceView() {
+  const material = surfaceMaterial();
   const geometry = new BufferGeometry();
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false; // avoids recomputing bounds on every slider step
@@ -101,17 +128,7 @@ export function createSurfaceView() {
         resolution = props.resolution;
         rebuild();
       }
-      const { uniforms } = material;
-      uniforms.color.value.set(props.color);
-      uniforms.opacity.value = props.opacity;
-      uniforms.lines.value = props.lines ? 1 : 0;
-      uniforms.selected.value = selected ? 1 : 0;
-      const transparent = props.opacity < 1;
-      if (material.transparent !== transparent) {
-        material.transparent = transparent;
-        material.depthWrite = !transparent;
-        material.needsUpdate = true;
-      }
+      styleSurface(material, props, selected);
     },
 
     /** Find the triangle under the ray, then move the hit onto the true surface. */

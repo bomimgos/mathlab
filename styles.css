@@ -166,4 +166,5 @@ mtd { text-align: left; padding: 2px 4px; }
   input[type=range] { height: 32px; }
 }
 @media (max-width: 420px) { .topbar button { padding-inline: 6px; } }
-mtable.vector mtd { padding: 2px 0; }
+.label.legend { font-size: 12px; padding: 2px 7px; border-radius: 5px; background: rgb(24 26 29 / 0.8); }
+mtable.vector mtd { padding: 0.32em 0; }

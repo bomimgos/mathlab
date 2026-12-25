@@ -7,6 +7,11 @@ import { nameProblem, renameObject, uniqueName } from '../src/core/naming.js';
 import { Registry } from '../src/core/registry.js';
 import { Selection } from '../src/core/selection.js';
 import { fromText, toText } from '../src/core/storage.js';
+import { examples as fieldExamples } from '../src/modules/fields/examples.js';
+import { gradientType, levelType, scalarFieldType, vectorFieldType } from '../src/modules/fields/field-types.js';
+import { flowType } from '../src/modules/fields/flow-type.js';
+import { fluxType } from '../src/modules/fields/flux-type.js';
+import { probeType } from '../src/modules/fields/probe-type.js';
 import { examples as linearExamples } from '../src/modules/linear/examples.js';
 import { matrixType } from '../src/modules/linear/matrix-type.js';
 import { transformedType } from '../src/modules/linear/transformed-type.js';
@@ -19,7 +24,8 @@ import { close, random } from './helpers.js';
 function workspace() {
   const registry = new Registry();
   const counts = {};
-  for (const type of [parameter, surfaceType, tangentPlaneType, matrixType, transformedType]) {
+  for (const type of [parameter, surfaceType, tangentPlaneType, matrixType, transformedType,
+    scalarFieldType, vectorFieldType, gradientType, levelType, flowType, fluxType, probeType]) {
     registry.register({ ...type, compute(...args) { counts[type.type] = (counts[type.type] ?? 0) + 1; return type.compute(...args); } });
   }
   const document = new MathDocument(registry);
@@ -209,7 +215,7 @@ test('opening a file that reuses an id for another type of object starts clean',
 test('every example opens without errors, and undo removes it', () => {
   const w = workspace();
   const selection = new Selection(w.document);
-  for (const example of [...surfaceExamples, ...linearExamples]) {
+  for (const example of [...surfaceExamples, ...linearExamples, ...fieldExamples]) {
     openExample({ document: w.document, selection }, example);
     for (const { id, name, type } of w.document.all()) {
       assert.equal(w.error(id), null, `${example.title}: ${name}`);
@@ -234,4 +240,37 @@ test('modules meet through value kinds: a tangent plane on a surface moved by a 
   close(w.value(m).det, 3);
   w.set(image, { surface: image }); // a surface cannot be its own source
   assert.match(w.error(image).message, /Circular/);
+});
+
+test('flux works on a surface from any module, and each example shows what it claims', () => {
+  const w = workspace();
+  const selection = new Selection(w.document);
+  const open = (title) => {
+    openExample({ document: w.document, selection }, fieldExamples.find((example) => example.title.startsWith(title)));
+    return (name) => w.document.all().find((object) => object.name === name).id;
+  };
+  let id = open('Gauss');
+  close(w.value(id('Flux')).flux.value, 4 * Math.PI, 1e-7);
+  const notes = () => fluxType.readouts(w.value(id('Flux'))).map(({ note }) => note).join();
+  assert.match(notes(), /Differs from the flux/);
+  w.set(id('d'), { value: '2.5' });
+  close(w.value(id('Flux')).flux.value, 0, 1e-7);
+  assert.match(notes(), /The same as the flux/);
+
+  id = open('Stokes');
+  const before = w.value(id('Flux')).curl.value;
+  w.set(id('h'), { value: '-0.7' });
+  close(w.value(id('Flux')).curl.value, before, 1e-9);
+  w.set(id('Flux'), { flip: true });
+  close(w.value(id('Flux')).circulation.value, -before, 1e-9);
+  const add = (type, name, props) => w.document.transact('Add', (edit) => edit.add({ type, name, props }));
+  const image = add('linear.transformedSurface', 'i', { surface: id('Dome'), matrix: add('linear.matrix', 'm', { m13: '2', m22: '3' }) });
+  w.set(id('Flux'), { surface: image });
+  const { curl, circulation } = w.value(id('Flux'));
+  close(curl.value, circulation.value, 1e-8);
+
+  id = open('Divergence and curl');
+  const { change, div, time } = w.value(id('Drop'));
+  close(div, 1.2);
+  close(change[2][2], Math.exp(0.4 * time));
 });

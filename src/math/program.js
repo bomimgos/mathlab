@@ -61,7 +61,13 @@ const UNARY = {
 
 /** x^p for a power p that does not vary. Coefficients that vanish are kept at exactly 0, so x^1 and x^2 are smooth at 0. */
 const powerRule = (p) => (x, d) => {
-  d[0] = Math.pow(x, p);
+  const value = Math.pow(x, p);
+  d[0] = value;
+  if (x !== 0) { // one division costs far less than another call to pow
+    d[1] = (p * value) / x;
+    d[2] = ((p - 1) * d[1]) / x;
+    return;
+  }
   d[1] = p === 0 ? 0 : p * Math.pow(x, p - 1);
   d[2] = p === 0 || p === 1 ? 0 : p * (p - 1) * Math.pow(x, p - 2);
 };
@@ -146,20 +152,22 @@ export class Program {
     const n = this.variables.length;
     const size = jetSize(n, order);
     const result = this.outputs.map(() => Array.from({ length: size }, () => new Float64Array(count)));
-    const registers = this.#workspace(size, BLOCK);
+    // Following a flow line asks for a few points at a time, so do not fill a whole block for them.
+    const block = Math.min(BLOCK, 2 ** Math.ceil(Math.log2(count || 1)));
+    const registers = this.#workspace(size, block);
 
     // Constants, parameters and anything built only from them are the same at every point: do them once.
-    for (let start = 0; start < count; start += BLOCK) {
-      const length = Math.min(BLOCK, count - start);
+    for (let start = 0; start < count; start += block) {
+      const length = Math.min(block, count - start);
       for (let i = 0; i < this.code.length; i++) {
         const step = this.code[i];
         if (start > 0 && step.mask === 0) continue;
-        execute(step, registers, i, step.mask === 0 ? BLOCK : length, inputs, values, start, n, order, size);
+        execute(step, registers, i, step.mask === 0 ? block : length, inputs, values, start, n, order, size);
       }
       this.outputs.forEach((register, output) => {
         for (let c = 0; c < size; c++) {
           const source = registers[register][c];
-          result[output][c].set(length === BLOCK ? source : source.subarray(0, length), start);
+          result[output][c].set(length === block ? source : source.subarray(0, length), start);
         }
       });
     }
@@ -207,7 +215,7 @@ export class Program {
     const key = `${size}/${width}`;
     let registers = this.workspaces.get(key);
     if (!registers) {
-      if (this.workspaces.size >= 8) this.workspaces.clear();
+      if (this.workspaces.size >= 24) this.workspaces.clear();
       registers = this.code.map(() => Array.from({ length: size }, () => new Float64Array(width)));
       this.workspaces.set(key, registers);
     }
