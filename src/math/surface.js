@@ -26,7 +26,7 @@ function collapsed(a, b, area, position, width, height) {
  * What the rest of the app needs from any surface: a domain, all derivatives at one point, and samples on
  * a grid. How the numbers come about is up to the subclass.
  */
-class Surface {
+export class Surface {
   /** @param {{u: [number, number], v: [number, number]}} domain */
   constructor(domain) { this.domain = domain; }
 
@@ -179,7 +179,8 @@ function sampleGrid(surface, nu, nv) {
   const vs = interval(surface.domain.v, nv);
   const columns = nu + 1;
   const count = columns * (nv + 1);
-  const [X, Y, Z] = surface.sample(us, vs);
+  const sample = surface.sample(us, vs), [X, Y, Z] = sample;
+  const hidden = sample.hidden ?? null; // one more number for each point, to colour the surface by
   const positions = new Float32Array(3 * count);
   const normals = new Float32Array(3 * count);
   const parameters = new Float32Array(2 * count);
@@ -207,7 +208,7 @@ function sampleGrid(surface, nu, nv) {
 
   if (undefinedPoints === 0) {
     if (needsNormal.length) averageNormals(needsNormal, positions, normals, defined, nu, nv);
-    return { positions, normals, parameters, indices: fullGrid(nu, nv), undefinedPoints };
+    return { positions, normals, parameters, indices: fullGrid(nu, nv), undefinedPoints, hidden };
   }
 
   const indices = new Uint32Array(6 * nu * nv);
@@ -221,7 +222,7 @@ function sampleGrid(surface, nu, nv) {
   }
 
   if (needsNormal.length) averageNormals(needsNormal, positions, normals, defined, nu, nv);
-  return { positions, normals, parameters, indices: indices.subarray(0, used), undefinedPoints };
+  return { positions, normals, parameters, indices: indices.subarray(0, used), undefinedPoints, hidden };
 }
 
 /** n + 1 evenly spaced values, with both ends exact. */

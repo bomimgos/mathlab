@@ -2,10 +2,9 @@
 import { Color, Group } from 'three';
 import { components, neighbours } from '../../math/graph.js';
 import { spectrum } from '../../math/layout.js';
-import { paintSigned, strengthColor } from '../../render/colors.js';
+import { hue, paintSigned, strengthColor } from '../../render/colors.js';
 import { Lines } from '../../render/lines.js';
 import { Dots } from '../../render/marks.js';
-import { hue } from './looks.js';
 
 const MOST_NAMES = 60; // more would cover the picture
 

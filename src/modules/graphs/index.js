@@ -1,11 +1,13 @@
+import { Color } from 'three';
 import { stepsFrom } from '../../math/graph.js';
+import { solidView } from '../../render/solid-view.js';
 import { examples } from './examples.js';
 import { familyType, layoutType, listType } from './graph-types.js';
 import { createGraphView } from './graph-view.js';
+import { createNetView } from './net-view.js';
 import { runType } from './run-type.js';
 import { createRunView } from './run-view.js';
 import { cutType, hullType, netType, solidType } from './solid-types.js';
-import { createNetView, createSolidView } from './solid-view.js';
 
 /** The selected graph or polyhedron, or else the first one that will do. */
 const chooseSource = (fits) => ({ document, evaluator, selected }) => {
@@ -26,12 +28,14 @@ function startRun(context) {
   return { source, start: complex.names[0], goal: complex.names[steps.indexOf(Math.max(...steps))] };
 }
 
+const CUT = [new Color('#6a9fe0'), new Color('#f0a050')]; // what is left of an old face, and a new one
+
 export function install({ registry, addExamples }) {
   for (const type of [familyType, listType]) registry.register({ ...type, createView: createGraphView });
   registry.register({ ...layoutType, createView: createGraphView, initialProps: anything });
   registry.register({ ...runType, createView: createRunView, initialProps: startRun });
-  for (const type of [solidType, hullType]) registry.register({ ...type, createView: createSolidView });
-  registry.register({ ...cutType, createView: createSolidView, initialProps: withFaces });
+  for (const type of [solidType, hullType]) registry.register({ ...type, createView: solidView() });
+  registry.register({ ...cutType, createView: solidView((kind) => CUT[kind]), initialProps: withFaces });
   registry.register({ ...netType, createView: createNetView, initialProps: withFaces });
   addExamples(examples);
 }

@@ -77,4 +77,17 @@ export class Rods extends Marks {
     const radius = (pixels / 2) * pixelSize(b.fromArray(to).add(a).multiplyScalar(0.5));
     return matrix.compose(a, turn, size.set(radius, length || 1e-9, radius));
   }
+
+  /** The nearest rod under the pointer, as a pick result with its `index`, or null. */
+  pick(raycaster, pixelSize, reach = 6) {
+    const { ray } = raycaster;
+    let best = null;
+    this.items.forEach(({ from, to }, index) => {
+      const miss = Math.sqrt(ray.distanceSqToSegment(a.fromArray(from), b.fromArray(to), null, size));
+      const along = b.copy(size).sub(ray.origin).dot(ray.direction), near = reach * pixelSize(size);
+      if (along <= 0 || miss > near || (best && best.distance < along)) return;
+      best = { distance: along, point: size.toArray(), index };
+    });
+    return best;
+  }
 }

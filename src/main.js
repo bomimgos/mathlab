@@ -7,6 +7,7 @@ import { Registry } from './core/registry.js';
 import { Selection } from './core/selection.js';
 import { Autosave, fromText, toText } from './core/storage.js';
 import * as curvature from './modules/curvature/index.js';
+import * as dimensions from './modules/dimensions/index.js';
 import * as fields from './modules/fields/index.js';
 import * as graphs from './modules/graphs/index.js';
 import * as linear from './modules/linear/index.js';
@@ -27,7 +28,7 @@ const root = document.getElementById('app');
 // Mathematics and document. A new module needs one import above and one entry here.
 const registry = new Registry();
 const examples = [];
-for (const module of [parameters, surfaces, linear, fields, curvature, graphs]) module.install({ registry, addExamples: (list) => examples.push(...list) });
+for (const module of [parameters, surfaces, linear, fields, curvature, graphs, dimensions]) module.install({ registry, addExamples: (list) => examples.push(...list) });
 const doc = new MathDocument(registry);
 const evaluator = new Evaluator(doc);
 const selection = new Selection(doc);

@@ -7,7 +7,7 @@ const COLORS = ['#5b8def', '#d9705f', '#4fb39a', '#d6904a', '#b07ad9', '#5aa3c9'
 export function insertObject({ document, evaluator, selection }, type, { name, props = {} } = {}) {
   const definition = document.registry.get(type);
   const start = { ...definition.initialProps?.({ document, evaluator, selected: selection.id }), ...props };
-  if (definition.valueKind === 'surface') {
+  if (definition.valueKind === 'surface' && definition.props.color) {
     const count = document.all().filter((object) => document.registry.get(object.type).valueKind === 'surface').length;
     start.color ??= COLORS[count % COLORS.length];
   }

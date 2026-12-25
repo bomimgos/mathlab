@@ -2,7 +2,7 @@
 
 An interactive 3D laboratory for university mathematics. You type mathematics, see it at once, grab it, and read exact quantities from it.
 
-Five modules are built: parametric surfaces with tangent planes, linear transformations, vector calculus, differential geometry, and graphs with polyhedra. Higher dimensions are planned.
+Six modules are built: parametric surfaces with tangent planes, linear transformations, vector calculus, differential geometry, graphs with polyhedra, and higher dimensions.
 
 ## Run it
 
@@ -30,6 +30,9 @@ Any static file server works as well. Opening `index.html` directly does not, be
 - Type your own graph as a list of edges, such as `a-b, b-c: 2.5`, where the number is an optional length.
 - Add a graph algorithm to any graph or polyhedron, step through it with a slider, and drag its start and goal.
 - Add a paper model to unfold a polyhedron, or cut its corners off until its dual is left.
+- Add a polytope in up to seven dimensions. Select it and drag it to turn it through the fourth dimension; drag beside it to orbit.
+- Add a slice to see what a four-dimensional shape looks like as it passes through our space.
+- Add a surface in 4D, given by four formulas. Its colour is the coordinate that the shadow hides.
 - Add a transformed surface to see what a matrix does to any surface.
 - Drag to orbit, Shift-drag or right-drag to pan, scroll to zoom at the pointer.
 - Ctrl K (⌘K on a Mac) searches every command.
@@ -40,7 +43,7 @@ Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, a
 
 | Folder | Responsibility | May import |
 | --- | --- | --- |
-| `src/math` | Parser, exact derivatives, derivative formulas, surfaces, matrices, fields, flux, flow lines, curvature, geodesics, hulls, polyhedra, graphs | nothing |
+| `src/math` | Parser, exact derivatives, derivative formulas, surfaces, matrices, fields, flux, flow lines, curvature, geodesics, hulls, polyhedra, graphs, polytopes, shadows of surfaces in 4D | nothing |
 | `src/core` | Document, undo, dependency graph, files | `math` |
 | `src/render` | Camera, grid, picking, drawing on demand | `core`, Three.js |
 | `src/ui` | Panels, menus, commands | `core`, `math` |

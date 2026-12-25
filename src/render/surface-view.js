@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial, Vector2 } from 'three';
 import { refineRayHit, tessellate } from '../math/surface.js';
 import { roughBounds } from './bounds.js';
+import { paintSigned, percentile } from './colors.js';
 
 const LINES = 16; // parameter lines across the domain in each direction
 
@@ -100,6 +101,9 @@ export function createSurfaceView() {
   function rebuild() {
     const data = tessellate(surface, resolution, resolution);
     const attributes = { position: [data.positions, 3], normal: [data.normals, 3], uv: [data.parameters, 2] };
+    const { hidden } = data;
+    if (hidden) attributes.paint = [paintSigned(hidden, percentile(hidden.map(Math.abs), 0.98) || 1), 3];
+    material.uniforms.usePaint.value = hidden ? 1 : 0;
     const sameLayout = geometry.index?.array === data.indices && geometry.attributes.position?.array.length === data.positions.length;
     if (sameLayout) {
       // Same grid: overwrite the existing GPU buffers and leave the triangle list alone.

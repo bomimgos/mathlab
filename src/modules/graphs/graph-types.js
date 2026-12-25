@@ -1,4 +1,5 @@
 /** Graphs: from a family, from a list of edges, or an existing one with its vertices rearranged. */
+import { positive, unlessSame, whole } from '../../core/checks.js';
 import { components, family, isBipartite, neighbours, parseEdges } from '../../math/graph.js';
 import { arrange, spectrum } from '../../math/layout.js';
 
@@ -12,26 +13,6 @@ const look = {
   },
   numbers: { kind: 'bool', label: 'Show names', default: true, display: true, group: 'Appearance' },
 };
-
-/** Radius and counts are formulas, so that sliders can drive them. */
-export function positive(value, prop) {
-  if (!(value > 0)) throw Object.assign(new Error('Must be greater than 0'), { prop });
-  return value;
-}
-export function whole(value, prop, least, most = Infinity) {
-  const n = Math.round(value);
-  if (n < least || n > most) throw Object.assign(new Error(n < least ? `Must be at least ${least}` : `Must be at most ${most}`), { prop });
-  return n;
-}
-
-/**
- * A slider moves smoothly, but a count changes only now and then. In between, hand out the previous value itself:
- * then nothing that depends on it is computed or drawn again.
- */
-export function unlessSame(previous, settings, make) {
-  const key = JSON.stringify(settings);
-  return previous?.value.key === key ? previous.value : { ...make(), key };
-}
 
 const TWO_SIZES = new Set(['bipartite', 'grid', 'torus']);
 const LEAST = { cycle: 3, torus: 3, bipartite: 1, grid: 1 };

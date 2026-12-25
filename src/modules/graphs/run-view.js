@@ -1,7 +1,7 @@
 /** Draws what an algorithm has done so far on top of its graph. The start and the goal can be dragged. */
 import { Group, Vector3 } from 'three';
+import { hue } from '../../render/colors.js';
 import { Dots, Rods } from '../../render/marks.js';
-import { hue } from './looks.js';
 
 const DONE = '#ffd35c', PATH = '#ff7a59', REFUSED = '#5b6470', WAITING = '#8b95a3', NEW = '#ffffff';
 const MOST_LABELS = 80;

@@ -40,3 +40,7 @@ export function percentile(values, share) {
   const some = Float64Array.from({ length: Math.ceil(values.length / (step || 1)) }, (_, i) => values[i * step]).filter(Number.isFinite).sort();
   return some.length ? some[Math.min(some.length - 1, Math.floor(share * some.length))] : 0;
 }
+
+/** Colours for things that only need to look different. */
+const HUES = ['#6aa9ff', '#ffb454', '#5fd3a5', '#e98bd0', '#f0787a', '#b9a3ff', '#d9e06b', '#6fd6e8', '#c99a6b', '#9aa7b8'];
+export const hue = (i) => HUES[i % HUES.length];

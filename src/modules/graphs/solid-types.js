@@ -1,13 +1,10 @@
 /** Polyhedra: ready-made ones, hulls of points, duals by cutting corners, and paper models that unfold. */
+import { positive, unlessSame, whole } from '../../core/checks.js';
 import { randomNumbers } from '../../math/graph.js';
 import { onSphere } from '../../math/layout.js';
-import { cutCorners, hullOf, measure, requireFaces, solid, unfold } from '../../math/polyhedron.js';
-import { positive, unlessSame, whole } from './graph-types.js';
+import { cutCorners, hullOf, requireFaces, solid, unfold } from '../../math/polyhedron.js';
+import { solidLook, solidReadouts } from '../../render/solid-props.js';
 
-const look = {
-  angles: { kind: 'bool', label: 'Show missing angles', default: false, display: true, group: 'Appearance' },
-  opacity: { kind: 'number', label: 'Opacity', default: 1, min: 0.1, max: 1, step: 0.05, display: true, group: 'Appearance' },
-};
 const source = { kind: 'ref', label: 'Polyhedron', accepts: 'cellComplex', default: null, group: 'From' };
 const WITH_SIDES = new Set(['prism', 'antiprism', 'pyramid', 'ring']);
 
@@ -25,7 +22,7 @@ export const solidType = {
     },
     n: { kind: 'expr', label: 'Sides', default: '6', group: 'Shape' },
     size: { kind: 'expr', label: 'Radius', default: '2', group: 'Shape' },
-    ...look,
+    ...solidLook,
   },
   uses: ({ shape }) => ({ n: WITH_SIDES.has(shape) }),
   compute({ shape, n, size }, previous) {
@@ -58,8 +55,8 @@ export const hullType = {
     count: { kind: 'expr', label: 'Number', default: '40', group: 'Points' },
     seed: { kind: 'number', label: 'Random draw', default: 1, min: 1, max: 9999, step: 1, integer: true, group: 'Points' },
     size: { kind: 'expr', label: 'Radius', default: '2', group: 'Points' },
-    ...look,
-    opacity: { ...look.opacity, default: 0.75 },
+    ...solidLook,
+    opacity: { ...solidLook.opacity, default: 0.75 },
   },
   uses: ({ cloud }) => ({ seed: cloud !== 'even' }),
   compute({ cloud, count, seed, size }, previous) {
@@ -89,7 +86,7 @@ export const cutType = {
   props: {
     source,
     amount: { kind: 'expr', label: 'Amount', default: '1', group: 'From itself (0) to its dual (1)' },
-    ...look,
+    ...solidLook,
   },
   compute({ source: from, amount }) {
     if (!(amount >= 0 && amount <= 1)) throw Object.assign(new Error('Amount must be between 0 and 1'), { prop: 'amount' });
@@ -109,7 +106,7 @@ export const netType = {
   props: {
     source,
     amount: { kind: 'expr', label: 'Unfolded', default: '1', group: 'From closed (0) to flat (1)' },
-    opacity: look.opacity,
+    opacity: solidLook.opacity,
   },
   compute({ source: from, amount }) {
     if (!(amount >= 0 && amount <= 1)) throw Object.assign(new Error('Must be between 0 and 1'), { prop: 'amount' });
@@ -127,19 +124,3 @@ export const netType = {
     return rows;
   },
 };
-
-const degrees = (angle) => `${String(Number(((angle * 180) / Math.PI).toFixed(4))).replace('-', '−')}°`;
-
-function solidReadouts(value) {
-  const { vertices, edges, faces, chi, total, area, volume } = measure(value);
-  const sizes = [...Map.groupBy(value.faces, (face) => face.length)].sort(([a], [b]) => a - b).map(([sides, list]) => `${list.length} with ${sides} sides`);
-  return [
-    { label: 'V', value: vertices, note: 'Corners' },
-    { label: 'E', value: edges, note: 'Edges' },
-    { label: 'F', value: faces, note: `Faces: ${sizes.length > 4 ? `${sizes.length} different sizes` : sizes.join(', ')}` },
-    { label: 'V − E + F', value: chi, note: chi === 2 ? 'Euler’s formula: 2 for every polyhedron without holes' : 'Not 2, because there is a hole. Each hole lowers it by 2' },
-    { label: 'missing', value: degrees(total), note: `Angle missing at all corners together. Always 360° times V − E + F, which is ${degrees(2 * Math.PI * chi)}` },
-    { label: 'area', value: area, note: 'Of the surface' },
-    { label: 'volume', value: volume, note: '' },
-  ];
-}

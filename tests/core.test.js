@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MathDocument } from '../src/core/document.js';
 import { Evaluator } from '../src/core/evaluator.js';
-import { openExample } from '../src/core/insert.js';
+import { insertObject, openExample } from '../src/core/insert.js';
 import { nameProblem, renameObject, uniqueName } from '../src/core/naming.js';
 import { Registry } from '../src/core/registry.js';
 import { Selection } from '../src/core/selection.js';
@@ -11,6 +11,10 @@ import { examples as curvatureExamples } from '../src/modules/curvature/examples
 import { geodesicType } from '../src/modules/curvature/geodesic-type.js';
 import { mapType } from '../src/modules/curvature/map-type.js';
 import { pointType } from '../src/modules/curvature/point-type.js';
+import { examples as dimensionExamples } from '../src/modules/dimensions/examples.js';
+import { polytopeType } from '../src/modules/dimensions/polytope-type.js';
+import { sliceType } from '../src/modules/dimensions/slice-type.js';
+import { surface4Type } from '../src/modules/dimensions/surface-type.js';
 import { examples as fieldExamples } from '../src/modules/fields/examples.js';
 import { gradientType, levelType, scalarFieldType, vectorFieldType } from '../src/modules/fields/field-types.js';
 import { flowType } from '../src/modules/fields/flow-type.js';
@@ -35,7 +39,7 @@ function workspace() {
   for (const type of [parameter, surfaceType, tangentPlaneType, matrixType, transformedType,
     scalarFieldType, vectorFieldType, gradientType, levelType, flowType, fluxType, probeType,
     mapType, pointType, geodesicType,
-    familyType, listType, layoutType, runType, solidType, hullType, cutType, netType]) {
+    familyType, listType, layoutType, runType, solidType, hullType, cutType, netType, polytopeType, sliceType, surface4Type]) {
     registry.register({ ...type, compute(...args) { counts[type.type] = (counts[type.type] ?? 0) + 1; return type.compute(...args); } });
   }
   const document = new MathDocument(registry);
@@ -225,7 +229,7 @@ test('opening a file that reuses an id for another type of object starts clean',
 test('every example opens without errors, and undo removes it', () => {
   const w = workspace();
   const selection = new Selection(w.document);
-  for (const example of [...surfaceExamples, ...linearExamples, ...fieldExamples, ...curvatureExamples, ...graphExamples]) {
+  for (const example of [...surfaceExamples, ...linearExamples, ...fieldExamples, ...curvatureExamples, ...graphExamples, ...dimensionExamples]) {
     openExample({ document: w.document, selection }, example);
     for (const { id, name, type } of w.document.all()) {
       assert.equal(w.error(id), null, `${example.title}: ${name}`);
@@ -349,4 +353,48 @@ test('graphs and polyhedra meet through one value kind, and examples show what t
   assert.deepEqual([w.evaluator.result(list).error.prop, w.evaluator.result(list).error.position], ['edges', 5]);
   w.set(list, { edges: 'a-b, b-c' });
   assert.match(w.evaluator.result(add('graphs.cut', 'cut', { source: list })).error.message, /without faces/);
+});
+
+test('shadows and slices are ordinary objects for every other module', () => {
+  const w = workspace();
+  const add = (type, name, props) => w.document.transact('Add', (edit) => edit.add({ type, name, props }));
+  const cube = add('dimensions.polytope', 'cube', { xw: '0.3', zw: '1' });
+  const run = add('graphs.run', 'run', { source: cube, start: '1', goal: '16' });
+  assert.equal(w.value(run).path.length, 4, 'opposite corners differ in all four coordinates');
+  assert.match(w.error(add('graphs.cut', 'no', { source: cube })).message, /without faces/);
+
+  const slice = add('dimensions.slice', 'slice', { source: cube });
+  assert.deepEqual([w.value(slice).points.length, w.value(slice).faces.length], [6, 8]);
+  const dual = add('graphs.cut', 'dual', { source: slice });
+  assert.deepEqual([w.value(dual).points.length, w.value(dual).faces.length], [8, 6]);
+  w.set(slice, { position: '1' });
+  assert.match(w.error(slice).message, /only touches/);
+  w.set(slice, { position: '0.2' });
+  w.set(cube, { n: 5 });
+  assert.match(w.error(slice).message, /4 dimensions/);
+  w.set(cube, { eye: '1.2' });
+  assert.equal(w.error(cube).prop, 'eye');
+
+  // Turned a little and seen from close by, the shadow of the flat torus is a smooth torus, so its curvature adds up to 2πχ = 0.
+  const torus = add('dimensions.surface', 'torus', { xw: '0.3', yw: '0.1', eye: '2' });
+  const map = add('curvature.map', 'map', { surface: torus });
+  const { total, chi } = w.value(map).sums;
+  assert.equal(chi, 0);
+  assert.ok(total.settled);
+  close(total.value, 0, 1e-4);
+  // Turned further, the light runs along the surface at some points. The shadow is pinched there, and K is undefined.
+  w.set(torus, { xw: '0.7', yw: '0.2', eye: '3' });
+  assert.equal(w.value(map).sums.total.settled, false, 'a sum over pinch points is not called reliable');
+  assert.ok(w.value(add('surfaces.tangentPlane', 'plane', { surface: torus, u: '1', v: '2' })));
+  const { program } = w.value(torus);
+  w.set(torus, { xw: '0.8' });
+  assert.equal(w.value(torus).program, program, 'turning does not compile again');
+});
+
+test('every type can be added from the menu', () => {
+  const w = workspace();
+  const selection = new Selection(w.document);
+  for (const { type } of w.registry.all()) {
+    assert.equal(w.document.get(insertObject({ ...w, selection }, type)).type, type);
+  }
 });
