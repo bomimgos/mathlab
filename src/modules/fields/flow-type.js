@@ -1,5 +1,5 @@
 /** Curves that follow a vector field from a row of starting points. */
-import { traceFlow } from '../../math/flow.js';
+import { Flow } from '../../math/flow.js';
 
 const from = (label, value) => ({ kind: 'expr', label, default: value, group: 'First starting point' });
 const to = (label, value) => ({ kind: 'expr', label, default: value, group: 'Last starting point' });
@@ -18,12 +18,16 @@ export const flowType = {
     heads: { kind: 'bool', label: 'Show direction', default: true, display: true, group: 'Appearance' },
   },
 
-  compute({ field, time, reach, count, x, y, z, x2, y2, z2 }) {
+  compute({ field, time, reach, count, x, y, z, x2, y2, z2 }, previous) {
     const seeds = Array.from({ length: count }, (_, i) => {
       const s = count > 1 ? i / (count - 1) : 0;
       return [x + s * (x2 - x), y + s * (y2 - y), z + s * (z2 - z)];
     });
-    return { seeds, time, lines: traceFlow(field, seeds, time, { reach }) };
+    // Only the time changed: continue or cut the lines that are there.
+    const before = previous?.inputs;
+    const same = before && Object.entries({ field, reach, count, x, y, z, x2, y2, z2 }).every(([name, value]) => Object.is(before[name], value));
+    const flow = same && time < 0 === before.time < 0 ? previous.value.flow : new Flow(field, seeds, { reach, backwards: time < 0 });
+    return { seeds, time, flow, lines: flow.until(Math.abs(time)) };
   },
 
   readoutTitle: 'Lines',

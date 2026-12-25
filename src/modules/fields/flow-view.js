@@ -1,6 +1,7 @@
 /** Draws flow lines, with heads that show the direction and two markers that move the row of starting points. */
 import { BufferAttribute, BufferGeometry, Group, LineBasicMaterial, LineSegments } from 'three';
 import { literalValue } from '../../core/literal.js';
+import { roughBounds } from '../../render/bounds.js';
 import { strengthColor } from '../../render/colors.js';
 import { grab, moveFacing, roundedText } from '../../render/handles.js';
 import { ArrowSet, Dot } from '../../render/shapes.js';
@@ -33,7 +34,8 @@ export function createFlowView() {
           colors[used + c] = color[c % 3];
         }
         used += 6;
-        travelled.push(travelled[i - 1] + Math.hypot(points[3 * i] - points[3 * i - 3], points[3 * i + 1] - points[3 * i - 2], points[3 * i + 2] - points[3 * i - 1]));
+        const dx = points[3 * i] - points[3 * i - 3], dy = points[3 * i + 1] - points[3 * i - 2], dz = points[3 * i + 2] - points[3 * i - 1];
+        travelled.push(travelled[i - 1] + Math.sqrt(dx * dx + dy * dy + dz * dz));
       }
       for (const share of [0.33, 0.72]) {
         const i = travelled.findIndex((s) => s >= share * travelled.at(-1));
@@ -46,7 +48,8 @@ export function createFlowView() {
     geometry.dispose();
     geometry.setAttribute('position', new BufferAttribute(positions, 3));
     geometry.setAttribute('color', new BufferAttribute(colors, 3));
-    geometry.boundingBox = geometry.boundingSphere = null;
+    geometry.boundingBox = null;
+    geometry.boundingSphere = roughBounds(positions);
     heads.set(arrows);
   }
 

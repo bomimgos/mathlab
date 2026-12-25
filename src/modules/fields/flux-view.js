@@ -2,11 +2,12 @@
 import { BufferAttribute, BufferGeometry, Group, LineBasicMaterial, LineSegments, Mesh } from 'three';
 import { normalComponent } from '../../math/flux.js';
 import { tessellate } from '../../math/surface.js';
-import { percentile, writeSignedColor } from '../../render/colors.js';
+import { roughBounds } from '../../render/bounds.js';
+import { paintSigned, percentile } from '../../render/colors.js';
 import { ArrowSet } from '../../render/shapes.js';
 import { styleSurface, surfaceMaterial } from '../../render/surface-view.js';
 
-const CELLS = 96;
+const CELLS = 128; // the starting value for surfaces, so that both can share one set of samples
 const EDGE = '#ffd35c';
 const EDGE_COLOR = [1, 0.66, 0.11];
 
@@ -30,14 +31,14 @@ export function createFluxView({ id, labels }) {
     const { positions, normals, indices, parameters } = tessellate(surface, CELLS, CELLS);
     const through = normalComponent(field, positions, normals);
     const strong = percentile(through.map(Math.abs), 0.98) || 1;
-    const paint = new Float32Array(positions.length);
-    through.forEach((x, i) => writeSignedColor(Number.isFinite(x) ? (sign * x) / strong : 0, paint, 3 * i));
+    const paint = paintSigned(through, sign * strong);
     geometry.dispose();
     for (const [name, array, size] of [['position', positions, 3], ['normal', normals, 3], ['uv', parameters, 2], ['paint', paint, 3]]) {
       geometry.setAttribute(name, new BufferAttribute(array, size));
     }
     geometry.setIndex(new BufferAttribute(indices, 1));
-    geometry.boundingBox = geometry.boundingSphere = null;
+    geometry.boundingBox = null;
+    geometry.boundingSphere = roughBounds(positions);
     const { u, v } = surface.domain;
     material.uniforms.low.value.set(u[0], v[0]);
     material.uniforms.span.value.set(u[1] - u[0], v[1] - v[0]);

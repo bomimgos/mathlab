@@ -38,12 +38,10 @@ export function hessianIndex(n, i, j) {
 }
 
 /**
- * phi(x) for each unary operation, writing phi, phi' and phi'' into d. The chain rule in `unary` below
+ * phi(x) for the less common operations, writing phi, phi' and phi'' into d. The chain rule in `unary` below
  * needs nothing else.
  */
 const UNARY = {
-  sin: (x, d) => { d[0] = Math.sin(x); d[1] = Math.cos(x); d[2] = -d[0]; },
-  cos: (x, d) => { d[0] = Math.cos(x); d[1] = -Math.sin(x); d[2] = -d[0]; },
   tan: (x, d) => { const t = Math.tan(x); d[0] = t; d[1] = 1 + t * t; d[2] = 2 * t * d[1]; },
   asin: (x, d) => { const s = 1 - x * x; d[0] = Math.asin(x); d[1] = 1 / Math.sqrt(s); d[2] = (x * d[1]) / s; },
   acos: (x, d) => { const s = 1 - x * x; d[0] = Math.acos(x); d[1] = -1 / Math.sqrt(s); d[2] = (x * d[1]) / s; },
@@ -51,26 +49,72 @@ const UNARY = {
   sinh: (x, d) => { d[0] = Math.sinh(x); d[1] = Math.cosh(x); d[2] = d[0]; },
   cosh: (x, d) => { d[0] = Math.cosh(x); d[1] = Math.sinh(x); d[2] = d[0]; },
   tanh: (x, d) => { const t = Math.tanh(x); d[0] = t; d[1] = 1 - t * t; d[2] = -2 * t * d[1]; },
-  exp: (x, d) => { d[0] = d[1] = d[2] = Math.exp(x); },
   log: (x, d) => { d[0] = Math.log(x); d[1] = x > 0 ? 1 / x : NaN; d[2] = -d[1] * d[1]; },
-  sqrt: (x, d) => { const r = Math.sqrt(x); d[0] = r; d[1] = 0.5 / r; d[2] = -0.5 * d[1] / x; },
   // |x| has a corner at 0: the value exists there, the derivative does not.
   abs: (x, d) => { d[0] = Math.abs(x); d[1] = x > 0 ? 1 : x < 0 ? -1 : NaN; d[2] = x === 0 ? NaN : 0; },
-  reciprocal: (x, d) => { const r = 1 / x; d[0] = r; d[1] = -r * r; d[2] = 2 * r * r * r; },
+};
+
+/**
+ * The same rules for whole batches, for the operations that take most of the time. A loop with the function
+ * written into it runs several times faster than one that calls a rule for each number, and it computes no
+ * derivative that was not asked for. Each writes phi, phi' and phi'' into f, d and e.
+ */
+const BATCH = {
+  sin(x, f, d, e, count, order) {
+    for (let i = 0; i < count; i++) f[i] = Math.sin(x[i]);
+    if (order > 0) for (let i = 0; i < count; i++) d[i] = Math.cos(x[i]);
+    if (order > 1) for (let i = 0; i < count; i++) e[i] = -f[i];
+  },
+  cos(x, f, d, e, count, order) {
+    for (let i = 0; i < count; i++) f[i] = Math.cos(x[i]);
+    if (order > 0) for (let i = 0; i < count; i++) d[i] = -Math.sin(x[i]);
+    if (order > 1) for (let i = 0; i < count; i++) e[i] = -f[i];
+  },
+  exp(x, f, d, e, count, order) {
+    for (let i = 0; i < count; i++) f[i] = Math.exp(x[i]);
+    if (order > 0) for (let i = 0; i < count; i++) d[i] = e[i] = f[i];
+  },
+  sqrt(x, f, d, e, count, order) {
+    for (let i = 0; i < count; i++) f[i] = Math.sqrt(x[i]);
+    if (order > 0) for (let i = 0; i < count; i++) { d[i] = 0.5 / f[i]; e[i] = (-0.5 * d[i]) / x[i]; }
+  },
+  reciprocal(x, f, d, e, count, order) {
+    for (let i = 0; i < count; i++) f[i] = 1 / x[i];
+    if (order > 0) for (let i = 0; i < count; i++) { d[i] = -f[i] * f[i]; e[i] = 2 * f[i] * f[i] * f[i]; }
+  },
+};
+
+/** Powers that need no logarithm: x^2, x^3, and x^1.5, which every inverse-square law contains. */
+const POWERS = {
+  2: (x, f, count) => { for (let i = 0; i < count; i++) f[i] = x[i] * x[i]; },
+  3: (x, f, count) => { for (let i = 0; i < count; i++) f[i] = x[i] * x[i] * x[i]; },
+  1.5: (x, f, count) => { for (let i = 0; i < count; i++) f[i] = x[i] * Math.sqrt(x[i]); },
 };
 
 /** x^p for a power p that does not vary. Coefficients that vanish are kept at exactly 0, so x^1 and x^2 are smooth at 0. */
-const powerRule = (p) => (x, d) => {
-  const value = Math.pow(x, p);
-  d[0] = value;
-  if (x !== 0) { // one division costs far less than another call to pow
-    d[1] = (p * value) / x;
-    d[2] = ((p - 1) * d[1]) / x;
-    return;
+const powerRule = (p) => (x, f, d, e, count, order) => {
+  if (POWERS[p]) POWERS[p](x, f, count);
+  else for (let i = 0; i < count; i++) f[i] = Math.pow(x[i], p);
+  if (order < 1) return;
+  for (let i = 0; i < count; i++) {
+    if (x[i] !== 0) { // one division costs far less than another call to pow
+      d[i] = (p * f[i]) / x[i];
+      e[i] = ((p - 1) * d[i]) / x[i];
+    } else {
+      d[i] = p === 0 ? 0 : p * Math.pow(0, p - 1);
+      e[i] = p === 0 || p === 1 ? 0 : p * (p - 1) * Math.pow(0, p - 2);
+    }
   }
-  d[1] = p === 0 ? 0 : p * Math.pow(x, p - 1);
-  d[2] = p === 0 || p === 1 ? 0 : p * (p - 1) * Math.pow(x, p - 2);
 };
+
+/** Any other operation: call its rule for each number. */
+const oneByOne = (rule) => (x, f, d, e, count) => {
+  for (let i = 0; i < count; i++) {
+    rule(x[i], scratch);
+    f[i] = scratch[0]; d[i] = scratch[1]; e[i] = scratch[2];
+  }
+};
+const RULES = { ...BATCH, ...Object.fromEntries(Object.entries(UNARY).map(([name, rule]) => [name, oneByOne(rule)])) };
 
 class TapeBuilder {
   constructor(variables, parameters) {
@@ -252,7 +296,7 @@ function execute({ op, a, b, extra, mask }, registers, target, count, inputs, va
       return;
     case 'mul': return multiply(A, B, out, count, n, order);
     case 'powc': return unary(powerRule(B[0][0]), A, out, count, mask ? n : 0, mask ? order : 0, size);
-    default: return unary(UNARY[op], A, out, count, mask ? n : 0, mask ? order : 0, size);
+    default: return unary(RULES[op], A, out, count, mask ? n : 0, mask ? order : 0, size);
   }
 }
 
@@ -281,13 +325,7 @@ let second = new Float64Array(BLOCK);
 /** Chain rule: phi(f)_i = phi' f_i and phi(f)_ij = phi'' f_i f_j + phi' f_ij. */
 function unary(rule, A, out, count, n, order, size) {
   if (count > first.length) { first = new Float64Array(count); second = new Float64Array(count); }
-  const x = A[0], value = out[0];
-  for (let p = 0; p < count; p++) {
-    rule(x[p], scratch);
-    value[p] = scratch[0];
-    first[p] = scratch[1];
-    second[p] = scratch[2];
-  }
+  rule(A[0], out[0], first, second, count, order);
   // A constant argument has zero derivatives even where phi' is undefined, such as sqrt(0).
   if (n === 0) { for (let c = 1; c < size; c++) out[c].fill(0); return; }
   if (order < 1) return;

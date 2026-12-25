@@ -1,6 +1,7 @@
 /** Draws a level surface of a scalar field. */
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { levelSurface } from '../../math/level.js';
+import { roughBounds } from '../../render/bounds.js';
 import { styleSurface, surfaceMaterial } from '../../render/surface-view.js';
 
 export function createLevelView() {
@@ -22,7 +23,8 @@ export function createLevelView() {
         geometry.setAttribute('position', new BufferAttribute(positions, 3));
         geometry.setAttribute('normal', new BufferAttribute(normals, 3));
         geometry.setIndex(new BufferAttribute(indices, 1));
-        geometry.boundingBox = geometry.boundingSphere = null;
+        geometry.boundingBox = null;
+    geometry.boundingSphere = roughBounds(positions);
       }
       styleSurface(material, { ...props, lines: false }, selected);
     },

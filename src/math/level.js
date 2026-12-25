@@ -26,6 +26,23 @@ const CASES = Array.from({ length: 16 }, (_, signs) => {
   return [a, b, c, a, c, d];
 });
 
+const grids = new WeakMap();
+/** The field on the corners of the grid. Changing only the level needs no new values, so the last grid is kept. */
+function onGrid(field, reach, n) {
+  const known = grids.get(field);
+  if (known?.reach === reach && known.n === n) return known;
+  const side = n + 1, count = side ** 3, cell = (2 * reach) / n;
+  const xs = new Float64Array(count), ys = new Float64Array(count), zs = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    xs[i] = -reach + cell * (i % side);
+    ys[i] = -reach + cell * (Math.floor(i / side) % side);
+    zs[i] = -reach + cell * Math.floor(i / (side * side));
+  }
+  const grid = { reach, n, xs, ys, zs, values: field.sample(xs, ys, zs)[0] };
+  grids.set(field, grid);
+  return grid;
+}
+
 /**
  * @param {import('./field.js').ScalarField} field
  * @param {number} level
@@ -34,14 +51,8 @@ const CASES = Array.from({ length: 16 }, (_, signs) => {
  */
 export function levelSurface(field, level, reach, n) {
   const side = n + 1, count = side ** 3, cell = (2 * reach) / n;
-  const xs = new Float64Array(count), ys = new Float64Array(count), zs = new Float64Array(count);
-  for (let i = 0; i < count; i++) {
-    xs[i] = -reach + cell * (i % side);
-    ys[i] = -reach + cell * (Math.floor(i / side) % side);
-    zs[i] = -reach + cell * Math.floor(i / (side * side));
-  }
-  const [f] = field.sample(xs, ys, zs);
-  for (let i = 0; i < count; i++) f[i] -= level;
+  const { xs, ys, zs, values } = onGrid(field, reach, n);
+  const f = values.map((value) => value - level);
   const offsets = Array.from({ length: 8 }, (_, bits) => (bits & 1) + ((bits >> 1) & 1) * side + (bits >> 2) * side * side);
 
   const px = [], py = [], pz = [], indices = [];
@@ -72,12 +83,14 @@ export function levelSurface(field, level, reach, n) {
 
   const X = Float64Array.from(px), Y = Float64Array.from(py), Z = Float64Array.from(pz);
   let jet = field.sample(X, Y, Z, 1);
-  for (let step = 0; step < 2; step++) {
+  for (let step = 0, farthest = Infinity; step < 2 && farthest > 1e-4 * cell; step++) {
+    farthest = 0;
     for (let i = 0; i < X.length; i++) {
-      const [gx, gy, gz] = [jet[1][i], jet[2][i], jet[3][i]];
+      const gx = jet[1][i], gy = jet[2][i], gz = jet[3][i];
       const size = gx * gx + gy * gy + gz * gz, move = -(jet[0][i] - level) / size;
       // Near a point where the gradient vanishes the step can be wild. Then interpolation is the better guess.
       if (!(Math.abs(move) * Math.sqrt(size) < cell / 2)) continue;
+      farthest = Math.max(farthest, Math.abs(move) * Math.sqrt(size));
       X[i] += move * gx; Y[i] += move * gy; Z[i] += move * gz;
     }
     jet = field.sample(X, Y, Z, 1);

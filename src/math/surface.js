@@ -146,8 +146,22 @@ export function localGeometry(surface, u, v) {
  *
  * Triangles are wound so that their front side faces along r_u x r_v, which makes the orientation of
  * the surface visible as a difference between its two sides.
+ *
+ * The result is shared, so callers must not write into its arrays.
  */
 export function tessellate(surface, nu, nv) {
+  const key = `${nu}x${nv}`;
+  const known = tessellations.get(surface);
+  if (known?.key === key) return known.data;
+  const data = sampleGrid(surface, nu, nv);
+  tessellations.set(surface, { key, data });
+  return data;
+}
+
+/** Several views may draw one surface. Surfaces never change, so the last result is kept for as long as they last. */
+const tessellations = new WeakMap();
+
+function sampleGrid(surface, nu, nv) {
   const us = interval(surface.domain.u, nu);
   const vs = interval(surface.domain.v, nv);
   const columns = nu + 1;

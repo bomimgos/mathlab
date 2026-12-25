@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { curl, divergence, FormulaField, GradientField, ScalarField } from '../src/math/field.js';
-import { traceFlow } from '../src/math/flow.js';
+import { Flow, traceFlow } from '../src/math/flow.js';
 import { boundary, fluxIntegrals } from '../src/math/flux.js';
 import { levelSurface } from '../src/math/level.js';
 import { apply, determinant, exponential } from '../src/math/linear.js';
@@ -125,6 +125,18 @@ test('flow lines match exact solutions', () => {
   close(burst.time, 1, 1e-6);
   assert.equal(traceFlow(field('ln(x)', '0', '0'), [[-1, 0, 0]], 1)[0].reason, 'undefined');
   assert.equal(traceFlow(field('0', '0', '0'), [[1, 2, 3]], 5)[0].reason, 'time');
+});
+
+test('continuing or cutting a flow gives the same lines as starting over', () => {
+  const lorenz = field('10*(y-x)', 'x*(28-10z)-y', '10*x*y-8/3*z');
+  const seeds = [[0.1, 0, 2], [0.2, 0, 2]];
+  const flow = new Flow(lorenz, seeds);
+  for (const time of [1, 4, 2.5, 0, 4]) {
+    const kept = flow.until(time), fresh = traceFlow(lorenz, seeds, time);
+    kept.forEach((line, i) => { assert.deepEqual(line.end, fresh[i].end); assert.deepEqual(line.points, fresh[i].points); });
+  }
+  const [stopped] = new Flow(field('x', '0', '0'), [[1, 0, 0]], { reach: 10 }).until(30);
+  assert.ok(stopped.time > Math.log(10) && stopped.time < 4);
 });
 
 test('e^M carries a drop as the flow does, and its volume grows by e^trace', () => {

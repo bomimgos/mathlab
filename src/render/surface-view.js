@@ -1,6 +1,7 @@
 /** The look of surfaces, and the view of any value of kind 'surface', whichever module produced it. */
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial, Vector2 } from 'three';
 import { refineRayHit, tessellate } from '../math/surface.js';
+import { roughBounds } from './bounds.js';
 
 const LINES = 16; // parameter lines across the domain in each direction
 
@@ -113,7 +114,8 @@ export function createSurfaceView() {
       }
       geometry.setIndex(new BufferAttribute(data.indices, 1));
     }
-    geometry.boundingSphere = geometry.boundingBox = null;
+    geometry.boundingBox = null;
+    geometry.boundingSphere = roughBounds(data.positions);
     const { u, v } = surface.domain;
     material.uniforms.low.value.set(u[0], v[0]);
     material.uniforms.span.value.set(u[1] - u[0], v[1] - v[0]);

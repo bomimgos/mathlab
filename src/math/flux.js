@@ -77,24 +77,26 @@ function areaAt([X, Y, Z], i, out) {
   out[0] = ay * bz - az * by; out[1] = az * bx - ax * bz; out[2] = ax * by - ay * bx;
 }
 
-function overSurface(surface, field, parts) {
+/** Area and flux, and the flux of the curl unless the surface is closed, where it is always 0. */
+function overSurface(surface, field, parts, withCurl) {
   const u = quadrature(surface.domain.u, parts), v = quadrature(surface.domain.v, parts);
   const r = surface.sample(u.nodes, v.nodes);
-  const [P, Q, R] = field.sample(r[0][0], r[1][0], r[2][0], 1);
+  const [P, Q, R] = field.sample(r[0][0], r[1][0], r[2][0], withCurl ? 1 : 0);
   const width = u.nodes.length, n = [0, 0, 0];
   let area = 0, flux = 0, fluxSize = 0, spin = 0, spinSize = 0;
   for (let i = 0; i < r[0][0].length; i++) {
     const column = i % width, w = u.weights[column] * v.weights[(i - column) / width];
     areaAt(r, i, n);
-    area += w * Math.hypot(n[0], n[1], n[2]);
+    area += w * Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
     const through = w * (P[0][i] * n[0] + Q[0][i] * n[1] + R[0][i] * n[2]);
     flux += through; fluxSize += Math.abs(through);
+    if (!withCurl) continue;
     spin += w * ((R[2][i] - Q[3][i]) * n[0] + (P[3][i] - R[1][i]) * n[1] + (Q[1][i] - P[2][i]) * n[2]);
     // Sizes are taken before subtracting: a field without curl leaves only rounding, which must count as 0.
     spinSize += w * ((Math.abs(R[2][i]) + Math.abs(Q[3][i])) * Math.abs(n[0]) + (Math.abs(P[3][i]) + Math.abs(R[1][i])) * Math.abs(n[1])
       + (Math.abs(Q[1][i]) + Math.abs(P[2][i])) * Math.abs(n[2]));
   }
-  return { area: [area, area], flux: [flux, fluxSize], curl: [spin, spinSize] };
+  return { area: [area, area], flux: [flux, fluxSize], ...(withCurl && { curl: [spin, spinSize] }) };
 }
 
 function overInside(surface, field, parts) {
@@ -191,10 +193,10 @@ function aroundEdge(surface, field, edges, parts) {
  */
 export function fluxIntegrals(surface, field) {
   const { edges, oneSided, closed } = boundary(surface);
-  const { area, flux, curl } = refine([2, 4, 8, 16], (parts) => overSurface(surface, field, parts));
+  const { area, flux, curl } = refine([2, 4, 8, 16], (parts) => overSurface(surface, field, parts, !closed));
   if (oneSided) return { oneSided, closed, edges, area };
   return {
-    oneSided, closed, edges, area, flux, curl,
+    oneSided, closed, edges, area, flux, ...(curl && { curl }),
     ...(edges.length && refine([2, 4, 8, 16, 32, 64], (parts) => aroundEdge(surface, field, edges, parts))),
     ...(closed && refine([2, 4, 8], (parts) => overInside(surface, field, parts))),
   };
