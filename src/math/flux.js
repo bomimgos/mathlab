@@ -18,64 +18,9 @@
  *
  * Both sides of each theorem are computed independently, so their agreement is a real check.
  */
-import { dot, length } from './vec3.js';
-
-/** Nodes and weights of the 8-point Gauss-Legendre rule on [-1, 1]: exact for polynomials up to degree 15. */
-const GAUSS = [
-  [0.1834346424956498, 0.362683783378362], [0.525532409916329, 0.3137066458778873],
-  [0.7966664774136267, 0.2223810344533745], [0.9602898564975363, 0.1012285362903763],
-].flatMap(([x, w]) => [[-x, w], [x, w]]).sort((a, b) => a[0] - b[0]);
-
-/** The rule repeated on equal parts of an interval. */
-export function quadrature([low, high], parts) {
-  const half = (high - low) / parts / 2;
-  const nodes = new Float64Array(8 * parts), weights = new Float64Array(8 * parts);
-  for (let i = 0; i < parts; i++) {
-    GAUSS.forEach(([x, w], k) => {
-      nodes[8 * i + k] = low + half * (2 * i + 1 + x);
-      weights[8 * i + k] = half * w;
-    });
-  }
-  return { nodes, weights };
-}
-
-/**
- * Two estimates that agree this well, as a share of the scale, settle an integral. For a smooth integrand
- * halving the parts divides the error by about 2^16, so the finer estimate, which is the one reported, is
- * then far more accurate than this.
- */
-const SETTLED = 1e-6;
-
-/**
- * Evaluate on finer and finer grids until two successive estimates agree.
- * `estimate(parts)` returns { name: [value, scale] }, where scale is the integral of the absolute value:
- * it says what counts as small when positive and negative parts cancel.
- * @returns {Record<string, {value: number | null, error: number, scale: number, settled: boolean}>}
- */
-function refine(levels, estimate) {
-  let before = null;
-  let result = null;
-  for (const parts of levels) {
-    const now = estimate(parts);
-    if (before) {
-      result = Object.fromEntries(Object.entries(now).map(([name, [value, scale]]) => {
-        if (!Number.isFinite(value) || !Number.isFinite(scale)) return [name, { value: null, error: Infinity, scale, settled: false }];
-        const error = Math.abs(value - before[name][0]);
-        // Rounding leaves about 1e-16 of the scale where the exact answer is 0.
-        return [name, { value: Math.abs(value) <= 1e-13 * scale ? 0 : value, error, scale, settled: error <= SETTLED * scale }];
-      }));
-      if (Object.values(result).every(({ settled }) => settled)) break;
-    }
-    before = now;
-  }
-  return result;
-}
-
-/** Vector area r_u x r_v at grid point i of a first-order surface sample. */
-function areaAt([X, Y, Z], i, out) {
-  const ax = X[1][i], ay = Y[1][i], az = Z[1][i], bx = X[2][i], by = Y[2][i], bz = Z[2][i];
-  out[0] = ay * bz - az * by; out[1] = az * bx - ax * bz; out[2] = ax * by - ay * bx;
-}
+import { boundary } from './boundary.js';
+import { quadrature, refine } from './integrate.js';
+import { areaAt } from './surface.js';
 
 /** Area and flux, and the flux of the curl unless the surface is closed, where it is always 0. */
 function overSurface(surface, field, parts, withCurl) {
@@ -124,51 +69,6 @@ function overInside(surface, field, parts) {
     }
   });
   return { volume: [volume, volumeSize], div: [div, divSize] };
-}
-
-const EDGE_POINTS = 97;
-
-/**
- * How the four sides of the (u, v) rectangle lie in space. Two opposite sides that trace the same curve
- * are glued together, and a side that shrinks to a point is no edge either. If two sides match in
- * opposite directions with opposite normals, the surface has only one side, like a Moebius strip.
- *
- * `edges` lists what is left, each side in the direction that keeps the surface on its left.
- */
-export function boundary(surface) {
-  const { u, v } = surface.domain;
-  const along = ([low, high]) => Float64Array.from({ length: EDGE_POINTS }, (_, i) => low + ((high - low) * i) / (EDGE_POINTS - 1));
-  const side = (axis, at, sign) => {
-    const sample = axis === 'u' ? surface.sample(along(u), [at]) : surface.sample([at], along(v));
-    const points = Array.from({ length: EDGE_POINTS }, (_, i) => sample.map((c) => c[0][i]));
-    const normals = points.map((_, i) => { const n = [0, 0, 0]; areaAt(sample, i, n); return n; });
-    return { axis, at, sign, points, normals };
-  };
-  const pairs = [[side('u', v[0], 1), side('u', v[1], -1)], [side('v', u[1], 1), side('v', u[0], -1)]];
-  const all = pairs.flat(2).flatMap(({ points }) => points);
-  const size = Math.max(...[0, 1, 2].map((a) => {
-    const values = all.map((p) => p[a]);
-    return Math.max(...values.map(Math.abs));
-  }));
-  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= 1e-9 * size;
-  const point = ({ points }) => points.every((p) => near(p, points[0]));
-  const mirrored = (list) => [...list].reverse();
-
-  let oneSided = false;
-  const edges = [];
-  for (const [a, b] of pairs) {
-    const open = [a, b].filter((each) => !point(each));
-    if (open.length === 2) {
-      if (a.points.every((p, i) => near(p, b.points[i]))) continue;
-      const back = mirrored(b.points), normals = mirrored(b.normals);
-      if (a.points.every((p, i) => near(p, back[i])) && a.normals.every((n, i) => dot(n, normals[i]) <= 0) && a.normals.some((n) => length(n) > 0)) {
-        oneSided = true;
-        continue;
-      }
-    }
-    edges.push(...open.map(({ axis, at, sign, points }) => ({ axis, at, sign, points: sign > 0 ? points : mirrored(points) })));
-  }
-  return { edges, oneSided, closed: !edges.length && !oneSided };
 }
 
 function aroundEdge(surface, field, edges, parts) {

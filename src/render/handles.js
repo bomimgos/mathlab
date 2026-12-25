@@ -31,3 +31,15 @@ export function moveFacing(raycaster, position) {
 
 /** Two decimals, written so that -0 never appears. */
 export const roundedText = (x) => String(Math.round(x * 100) / 100 + 0);
+
+/** Property values that put a point where a surface was hit, or null when the pointer missed it. */
+export const onSurface = (hit) => hit && { u: decimal(hit.u, hit.domain.u), v: decimal(hit.v, hit.domain.v) };
+
+/** Five decimals are finer than a pixel at ordinary zoom. Rounding must not step outside the domain. */
+function decimal(x, [low, high]) {
+  const scaled = x * 1e5;
+  let rounded = Math.round(scaled) / 1e5;
+  if (rounded > high) rounded = Math.floor(scaled) / 1e5;
+  if (rounded < low) rounded = Math.ceil(scaled) / 1e5;
+  return String(rounded);
+}

@@ -1,47 +1,30 @@
 /** Paints a surface by how much of a field passes through it, and marks its edge with a direction. */
-import { BufferAttribute, BufferGeometry, Group, LineBasicMaterial, LineSegments, Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Group, LineBasicMaterial, LineSegments } from 'three';
 import { normalComponent } from '../../math/flux.js';
 import { tessellate } from '../../math/surface.js';
-import { roughBounds } from '../../render/bounds.js';
-import { paintSigned, percentile } from '../../render/colors.js';
+import { percentile } from '../../render/colors.js';
+import { PaintedSurface } from '../../render/painted-surface.js';
 import { ArrowSet } from '../../render/shapes.js';
-import { styleSurface, surfaceMaterial } from '../../render/surface-view.js';
 
 const CELLS = 128; // the starting value for surfaces, so that both can share one set of samples
 const EDGE = '#ffd35c';
 const EDGE_COLOR = [1, 0.66, 0.11];
 
 export function createFluxView({ id, labels }) {
-  const geometry = new BufferGeometry();
-  const material = surfaceMaterial();
-  material.uniforms.usePaint.value = 1;
-  // In front of the surface it covers, which is pushed back further.
-  material.polygonOffset = false;
-  const mesh = new Mesh(geometry, material);
+  const painted = new PaintedSurface();
   const edge = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: EDGE }));
-  mesh.frustumCulled = edge.frustumCulled = false;
+  edge.frustumCulled = false;
   const edgeHeads = new ArrowSet({ pixels: 15 });
   const arrows = new ArrowSet();
-  const group = new Group().add(mesh, edge, edgeHeads, arrows);
+  const group = new Group().add(painted, edge, edgeHeads, arrows);
   let value = null;
   let perSide = null;
 
   function repaint() {
     const { surface, field, sign } = value;
-    const { positions, normals, indices, parameters } = tessellate(surface, CELLS, CELLS);
-    const through = normalComponent(field, positions, normals);
-    const strong = percentile(through.map(Math.abs), 0.98) || 1;
-    const paint = paintSigned(through, sign * strong);
-    geometry.dispose();
-    for (const [name, array, size] of [['position', positions, 3], ['normal', normals, 3], ['uv', parameters, 2], ['paint', paint, 3]]) {
-      geometry.setAttribute(name, new BufferAttribute(array, size));
-    }
-    geometry.setIndex(new BufferAttribute(indices, 1));
-    geometry.boundingBox = null;
-    geometry.boundingSphere = roughBounds(positions);
-    const { u, v } = surface.domain;
-    material.uniforms.low.value.set(u[0], v[0]);
-    material.uniforms.span.value.set(u[1] - u[0], v[1] - v[0]);
+    const mesh = tessellate(surface, CELLS, CELLS);
+    const through = normalComponent(field, mesh.positions, mesh.normals);
+    painted.paint(mesh, surface.domain, through, sign * (percentile(through.map(Math.abs), 0.98) || 1));
   }
 
   /** The field itself on the surface, so that its angle to the surface can be seen. */
@@ -89,28 +72,18 @@ export function createFluxView({ id, labels }) {
         perSide = props.arrows;
         drawArrows();
       }
-      styleSurface(material, { opacity: props.opacity, lines: true }, selected);
+      painted.style(props.opacity, selected);
       labels.delete(id);
-      if (visible && selected && !value.oneSided) labels.set(id, { point: topOf(geometry), text: 'orange: along n, blue: against n', color: '#c9ced6', className: 'legend', offset: [0, -44] });
+      if (visible && selected && !value.oneSided) labels.set(id, { point: painted.top(), text: 'orange: along n, blue: against n', color: '#c9ced6', className: 'legend', offset: [0, -44] });
     },
 
     frame(pixelSize) { edgeHeads.frame(pixelSize); },
 
-    pick(raycaster) {
-      const [hit] = raycaster.intersectObject(mesh, false);
-      // It lies exactly on the surface, so count it as slightly nearer.
-      return hit ? { distance: hit.distance * (1 - 1e-6) - 1e-9, point: hit.point.toArray() } : null;
-    },
+    pick: (raycaster) => painted.hit(raycaster),
 
     dispose() {
       labels.delete(id);
-      for (const each of [geometry, material, edge.geometry, edge.material, edgeHeads, arrows]) each.dispose();
+      for (const each of [painted, edge.geometry, edge.material, edgeHeads, arrows]) each.dispose();
     },
   };
-}
-
-function topOf(geometry) {
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox;
-  return [(min.x + max.x) / 2, (min.y + max.y) / 2, max.z];
 }

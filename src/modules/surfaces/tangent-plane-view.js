@@ -1,11 +1,11 @@
 /** Draws the tangent plane, the two tangent vectors and the unit normal. The contact point can be dragged. */
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, LineBasicMaterial, LineLoop, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, LineBasicMaterial, LineLoop, Mesh, MeshBasicMaterial } from 'three';
 import { literalValue } from '../../core/literal.js';
 import { add, cross, length, scale } from '../../math/vec3.js';
+import { grab, onSurface } from '../../render/handles.js';
 import { Arrow, Dot } from '../../render/shapes.js';
 
 const VECTORS = [['ru', 'r_u', '#ff8f7a'], ['rv', 'r_v', '#8fd694'], ['n', 'n', '#9cc3ff']];
-const GRAB_PIXELS = 14;
 
 export function createTangentPlaneView({ id, labels, pick }) {
   const corners = new BufferAttribute(new Float32Array(12), 3);
@@ -54,14 +54,8 @@ export function createTangentPlaneView({ id, labels, pick }) {
     },
 
     pick(raycaster, pixelSize) {
-      const { ray } = raycaster;
-      toContact.copy(contact.position).sub(ray.origin);
-      const along = toContact.dot(ray.direction);
-      const reach = GRAB_PIXELS * pixelSize(contact.position);
-      // The marker wins over the surface it lies on, so it is counted as slightly nearer.
-      if (along > 0 && ray.distanceToPoint(contact.position) < reach) {
-        return { distance: along - reach, point: contact.position.toArray() };
-      }
+      const marker = grab(raycaster, pixelSize, [contact]);
+      if (marker) return marker;
       const [hit] = fill.visible ? raycaster.intersectObject(fill, false) : [];
       return hit ? { distance: hit.distance, point: hit.point.toArray() } : null;
     },
@@ -69,10 +63,7 @@ export function createTangentPlaneView({ id, labels, pick }) {
     /** Dragging writes plain numbers, so it is offered only when that would not erase a formula. */
     draggable: () => ['u', 'v'].every((name) => literalValue(current.props[name]) !== null),
 
-    drag(raycaster) {
-      const hit = pick(current.props.surface, raycaster);
-      return hit && { u: decimal(hit.u, hit.domain.u), v: decimal(hit.v, hit.domain.v) };
-    },
+    drag: (raycaster) => onSurface(pick(current.props.surface, raycaster)),
 
     dispose() {
       removeLabels();
@@ -81,14 +72,4 @@ export function createTangentPlaneView({ id, labels, pick }) {
       for (const each of [fill.material, outline.material, contact, ...Object.values(arrows)]) each.dispose();
     },
   };
-}
-
-const toContact = new Vector3();
-/** Five decimals are finer than a pixel at ordinary zoom. Rounding must not step outside the domain. */
-function decimal(x, [low, high]) {
-  const scaled = x * 1e5;
-  let rounded = Math.round(scaled) / 1e5;
-  if (rounded > high) rounded = Math.floor(scaled) / 1e5;
-  if (rounded < low) rounded = Math.ceil(scaled) / 1e5;
-  return String(rounded);
 }

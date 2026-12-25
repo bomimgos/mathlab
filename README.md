@@ -2,7 +2,7 @@
 
 An interactive 3D laboratory for university mathematics. You type mathematics, see it at once, grab it, and read exact quantities from it.
 
-Three modules are built: parametric surfaces with tangent planes, linear transformations, and vector calculus. Differential geometry, graphs and polyhedra, and higher dimensions are planned.
+Four modules are built: parametric surfaces with tangent planes, linear transformations, vector calculus, and differential geometry. Graphs and polyhedra, and higher dimensions are planned.
 
 ## Run it
 
@@ -25,6 +25,8 @@ Any static file server works as well. Opening `index.html` directly does not, be
 - Drag the tips of a matrix's three arrows to change its columns.
 - Drag the white dot of a drop to see how a vector field stretches and spins it.
 - Add a flux object to measure a field through any surface, and compare it with the theorem beside it.
+- Add a curvature map to colour any surface by its curvature and compare the total with the Gauss–Bonnet theorem.
+- Add geodesics to follow the straightest curves on a surface. Drag the white dot to move their start and the arrow to turn them.
 - Add a transformed surface to see what a matrix does to any surface.
 - Drag to orbit, Shift-drag or right-drag to pan, scroll to zoom at the pointer.
 - Ctrl K (⌘K on a Mac) searches every command.
@@ -35,7 +37,7 @@ Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, a
 
 | Folder | Responsibility | May import |
 | --- | --- | --- |
-| `src/math` | Parser, exact derivatives, derivative formulas, surfaces, matrices, fields, flux, flow lines | nothing |
+| `src/math` | Parser, exact derivatives, derivative formulas, surfaces, matrices, fields, flux, flow lines, curvature, geodesics | nothing |
 | `src/core` | Document, undo, dependency graph, files | `math` |
 | `src/render` | Camera, grid, picking, drawing on demand | `core`, Three.js |
 | `src/ui` | Panels, menus, commands | `core`, `math` |

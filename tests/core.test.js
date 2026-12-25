@@ -7,6 +7,10 @@ import { nameProblem, renameObject, uniqueName } from '../src/core/naming.js';
 import { Registry } from '../src/core/registry.js';
 import { Selection } from '../src/core/selection.js';
 import { fromText, toText } from '../src/core/storage.js';
+import { examples as curvatureExamples } from '../src/modules/curvature/examples.js';
+import { geodesicType } from '../src/modules/curvature/geodesic-type.js';
+import { mapType } from '../src/modules/curvature/map-type.js';
+import { pointType } from '../src/modules/curvature/point-type.js';
 import { examples as fieldExamples } from '../src/modules/fields/examples.js';
 import { gradientType, levelType, scalarFieldType, vectorFieldType } from '../src/modules/fields/field-types.js';
 import { flowType } from '../src/modules/fields/flow-type.js';
@@ -25,7 +29,8 @@ function workspace() {
   const registry = new Registry();
   const counts = {};
   for (const type of [parameter, surfaceType, tangentPlaneType, matrixType, transformedType,
-    scalarFieldType, vectorFieldType, gradientType, levelType, flowType, fluxType, probeType]) {
+    scalarFieldType, vectorFieldType, gradientType, levelType, flowType, fluxType, probeType,
+    mapType, pointType, geodesicType]) {
     registry.register({ ...type, compute(...args) { counts[type.type] = (counts[type.type] ?? 0) + 1; return type.compute(...args); } });
   }
   const document = new MathDocument(registry);
@@ -215,7 +220,7 @@ test('opening a file that reuses an id for another type of object starts clean',
 test('every example opens without errors, and undo removes it', () => {
   const w = workspace();
   const selection = new Selection(w.document);
-  for (const example of [...surfaceExamples, ...linearExamples, ...fieldExamples]) {
+  for (const example of [...surfaceExamples, ...linearExamples, ...fieldExamples, ...curvatureExamples]) {
     openExample({ document: w.document, selection }, example);
     for (const { id, name, type } of w.document.all()) {
       assert.equal(w.error(id), null, `${example.title}: ${name}`);
@@ -273,4 +278,35 @@ test('flux works on a surface from any module, and each example shows what it cl
   const { change, div, time } = w.value(id('Drop'));
   close(div, 1.2);
   close(change[2][2], Math.exp(0.4 * time));
+});
+
+test('curvature works on a surface from any module, and each example shows what it claims', () => {
+  const w = workspace();
+  const selection = new Selection(w.document);
+  const open = (title) => {
+    openExample({ document: w.document, selection }, curvatureExamples.find((example) => example.title.startsWith(title)));
+    return (name) => w.document.all().find((object) => object.name === name).id;
+  };
+  let id = open('Gauss');
+  const row = (label) => mapType.readouts(w.value(id('Curvature'))).find((each) => each.label === label);
+  for (const b of ['0', '-0.4', '0.4']) {
+    w.set(id('b'), { value: b });
+    close(row('sum').value, 4 * Math.PI, 1e-5);
+    assert.match(row('sum').note, /Gauss–Bonnet/);
+  }
+  id = open('Where a cone');
+  for (const h of ['0', '1.5', '4']) {
+    w.set(id('h'), { value: h });
+    close(row('∬ K dA').value, 0, 1e-9);
+    close(row('sum').value, 2 * Math.PI, 1e-6);
+    close(row('tips')?.value ?? 0, 2 * Math.PI * (1 - 2 / Math.hypot(2, Number(h))), 1e-6);
+  }
+  id = open('Straight lines on a sphere');
+  w.set(id('L'), { value: String(2 * Math.PI) });
+  const far = w.value(id('Geodesics')).lines.map(({ points }) => points.slice(-3));
+  for (const p of far) p.forEach((x, i) => close(x, far[0][i], 1e-5));
+  const add = (type, name, props) => w.document.transact('Add', (edit) => edit.add({ type, name, props }));
+  const image = add('linear.transformedSurface', 'i', { surface: id('Sphere'), matrix: add('linear.matrix', 'm', { m13: '1', m22: '2' }) });
+  const map = add('curvature.map', 'map', { surface: image });
+  close(w.value(map).sums.total.value, 4 * Math.PI, 1e-5);
 });

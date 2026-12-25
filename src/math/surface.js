@@ -33,8 +33,11 @@ class Surface {
   /** Position and all partial derivatives up to second order at one point, as 3-vectors. */
   jet(u, v) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
 
-  /** First-order jets on the grid us x vs: result[axis][component][point]. */
-  sample(us, vs) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
+  /** Jets on the grid us x vs: result[axis][component][point]. */
+  sample(us, vs, order = 1) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
+
+  /** The same at separate points (us[i], vs[i]). */
+  sampleAt(us, vs, order = 2) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
 
   /** Derivative formulas from symbolic.js, or null when there are none to show. */
   formulas() { return null; }
@@ -43,6 +46,12 @@ class Surface {
     const { u: [u0, u1], v: [v0, v1] } = this.domain;
     return u >= u0 && u <= u1 && v >= v0 && v <= v1;
   }
+}
+
+/** Vector area r_u x r_v at grid point i of a first-order surface sample. */
+export function areaAt([X, Y, Z], i, out) {
+  const ax = X[1][i], ay = Y[1][i], az = Z[1][i], bx = X[2][i], by = Y[2][i], bz = Z[2][i];
+  out[0] = ay * bz - az * by; out[1] = az * bx - ax * bz; out[2] = ax * by - ay * bx;
 }
 
 /** Beyond this many characters of source, the derivatives would be too long to read anyway. */
@@ -70,7 +79,9 @@ export class ParametricSurface extends Surface {
     return { p: vector(0), ru: vector(1), rv: vector(2), ruu: vector(3), ruv: vector(4), rvv: vector(5) };
   }
 
-  sample(us, vs) { return this.program.evaluateGrid(us, vs, this.values, 1); }
+  sample(us, vs, order = 1) { return this.program.evaluateGrid(us, vs, this.values, order); }
+
+  sampleAt(us, vs, order = 2) { return this.program.evaluate([us, vs], this.values, us.length, order); }
 
   /** Formulas contain parameter names, not their numbers, so they last as long as the program does. */
   formulas() {
@@ -100,8 +111,10 @@ export class TransformedSurface extends Surface {
     return Object.fromEntries(Object.entries(this.source.jet(u, v)).map(([name, x]) => [name, this.matrix.map((row) => dot(row, x))]));
   }
 
-  sample(us, vs) {
-    const [X, Y, Z] = this.source.sample(us, vs);
+  sample(us, vs, order = 1) { return this.#map(this.source.sample(us, vs, order)); }
+  sampleAt(us, vs, order = 2) { return this.#map(this.source.sampleAt(us, vs, order)); }
+
+  #map([X, Y, Z]) {
     return this.matrix.map(([a, b, c]) => X.map((x, component) => {
       const y = Y[component], z = Z[component], out = new Float64Array(x.length);
       for (let i = 0; i < out.length; i++) out[i] = a * x[i] + b * y[i] + c * z[i];

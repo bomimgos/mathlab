@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { boundary } from '../src/math/boundary.js';
 import { curl, divergence, FormulaField, GradientField, ScalarField } from '../src/math/field.js';
 import { Flow, traceFlow } from '../src/math/flow.js';
-import { boundary, fluxIntegrals } from '../src/math/flux.js';
+import { fluxIntegrals } from '../src/math/flux.js';
 import { levelSurface } from '../src/math/level.js';
 import { apply, determinant, exponential } from '../src/math/linear.js';
 import { parse } from '../src/math/parser.js';

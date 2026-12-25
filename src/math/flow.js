@@ -1,5 +1,5 @@
 /**
- * Flow lines: curves that follow a vector field, r'(t) = F(r(t)).
+ * Flow lines: curves that follow a vector field, r'(t) = F(r(t)). Points may have any number of coordinates.
  *
  * METHOD. Dormand and Prince's pair of orders 4 and 5. Seven evaluations of F give two estimates of the
  * next point. Their difference estimates the error, which behaves like h^5, so the step size that would
@@ -26,6 +26,7 @@ const ERROR = [71 / 57600, 0, -71 / 16695, 71 / 1920, -17253 / 339200, 22 / 525,
 
 const MAX_ROUNDS = 6000;
 const MAX_POINTS = 20_000; // drawn points of one line
+const AT_WALL = 1e-8; // how closely, in time, the crossing of a boundary is found
 const TURN = 0.08; // largest angle, in radians, between neighbouring drawn pieces
 
 /**
@@ -36,41 +37,44 @@ export class Flow {
   /**
    * @param {{sample: Function}} field
    * @param {number[][]} seeds starting points
-   * @param {{backwards?: boolean, reach?: number, tolerance?: number}} [options] stop a line this far from the origin
+   * @param {{backwards?: boolean, reach?: number, outside?: (p: number[]) => boolean, tolerance?: number}} [options]
+   *   stop a line `reach` from the origin, or exactly where it goes `outside`
    */
-  constructor(field, seeds, { backwards = false, reach = 1e9, tolerance = 1e-7 } = {}) {
-    Object.assign(this, { field, direction: backwards ? -1 : 1, reach, tolerance });
+  constructor(field, seeds, { backwards = false, reach = 1e9, outside = () => false, tolerance = 1e-7 } = {}) {
+    const size = seeds[0].length;
+    Object.assign(this, { field, direction: backwards ? -1 : 1, reach, outside, tolerance, size, piece: Infinity });
     const first = this.#evaluate(seeds.flat(), seeds.length);
     this.lines = seeds.map((p, i) => {
-      const k = [...first.subarray(3 * i, 3 * i + 3)];
+      const k = [...first.subarray(size * i, size * i + size)];
       const speed = Math.hypot(...k);
       // `steps` holds every accepted state, with the number of drawn coordinates up to there.
       return {
-        steps: [{ t: 0, p: [...p], k, drawn: 3 }], points: [...p],
+        steps: [{ t: 0, p: [...p], k, drawn: size }], points: [...p], wall: Infinity,
         h: (0.01 * (1 + Math.hypot(...p))) / (speed || 1), reason: Number.isFinite(speed) ? null : 'undefined',
       };
     });
   }
 
-  /** Positions and velocities are stored as x, y, z, x, y, z, ... */
+  /** Positions and velocities are stored one point after the other: x, y, z, x, y, z, ... */
   #evaluate(points, count) {
-    const axes = [new Float64Array(count), new Float64Array(count), new Float64Array(count)];
-    for (let a = 0; a < 3; a++) for (let i = 0; i < count; i++) axes[a][i] = points[3 * i + a];
-    const F = this.field.sample(axes[0], axes[1], axes[2]);
-    const out = new Float64Array(3 * count);
-    for (let a = 0; a < 3; a++) { const values = F[a][0]; for (let i = 0; i < count; i++) out[3 * i + a] = this.direction * values[i]; }
+    const { size } = this;
+    const axes = Array.from({ length: size }, () => new Float64Array(count));
+    for (let a = 0; a < size; a++) for (let i = 0; i < count; i++) axes[a][i] = points[size * i + a];
+    const F = this.field.sample(...axes);
+    const out = new Float64Array(size * count);
+    for (let a = 0; a < size; a++) { const values = F[a][0]; for (let i = 0; i < count; i++) out[size * i + a] = this.direction * values[i]; }
     return out;
   }
 
   /** One step for each state, of its own length h. Returns the new points and all seven velocities. */
   #step(states, lengths) {
-    const size = 3 * states.length;
-    const start = new Float64Array(size), h = new Float64Array(size), next = new Float64Array(size);
-    const k = [new Float64Array(size)];
-    states.forEach((state, i) => { start.set(state.p, 3 * i); k[0].set(state.k, 3 * i); h.fill(lengths[i], 3 * i, 3 * i + 3); });
+    const { size } = this, total = size * states.length;
+    const start = new Float64Array(total), h = new Float64Array(total), next = new Float64Array(total);
+    const k = [new Float64Array(total)];
+    states.forEach((state, i) => { start.set(state.p, size * i); k[0].set(state.k, size * i); h.fill(lengths[i], size * i, size * i + size); });
     for (let stage = 1; stage < 7; stage++) {
       const weights = A[stage];
-      for (let c = 0; c < size; c++) {
+      for (let c = 0; c < total; c++) {
         let slope = 0;
         for (let j = 0; j < stage; j++) slope += weights[j] * k[j][c];
         next[c] = start[c] + h[c] * slope;
@@ -92,11 +96,11 @@ export class Flow {
   }
 
   #accept(line, { p, k: velocity, t }, i, next, k) {
-    const { h } = line;
+    const { h } = line, { size } = this;
     let error = 0;
-    for (let a = 0; a < 3; a++) {
+    for (let a = 0; a < size; a++) {
       let difference = 0;
-      for (let j = 0; j < 7; j++) difference += ERROR[j] * k[j][3 * i + a];
+      for (let j = 0; j < 7; j++) difference += ERROR[j] * k[j][size * i + a];
       const share = Math.abs(h * difference) / (this.tolerance * (1 + Math.abs(p[a])));
       if (!(share <= error)) error = share; // written so that an undefined share is kept
       if (Number.isNaN(share)) break;
@@ -111,19 +115,31 @@ export class Flow {
       if (line.h < 1e-14 * (1 + t)) line.reason = 'undefined';
       return;
     }
-    const end = [next[3 * i], next[3 * i + 1], next[3 * i + 2]];
-    const arrival = [k[6][3 * i], k[6][3 * i + 1], k[6][3 * i + 2]]; // also the first stage of the next step
-    fillIn(line.points, p, velocity, end, arrival, h);
+    const end = [...next.subarray(size * i, size * i + size)];
+    if (this.outside(end)) { // close in on the crossing by halving
+      line.wall = t + h;
+      line.h = h / 2;
+      if (h < AT_WALL * (1 + t)) line.reason = 'left';
+      return;
+    }
+    const arrival = [...k[6].subarray(size * i, size * i + size)]; // also the first stage of the next step
+    if (line.wall < Infinity) line.h = Math.min(line.h, (line.wall - t - h) / 2);
+    fillIn(line.points, p, velocity, end, arrival, h, this.#pieces(h));
     line.steps.push({ t: t + h, p: end, k: arrival, drawn: line.points.length });
-    if (Math.hypot(...end) > this.reach) line.reason = 'left';
-    else if (line.points.length > 3 * MAX_POINTS) line.reason = 'steps';
+    if (Math.hypot(...end) > this.reach || line.wall - t - h < AT_WALL * (1 + t)) line.reason = 'left';
+    else if (line.points.length > size * MAX_POINTS) line.reason = 'steps';
   }
+
+  #pieces(h) { return Math.ceil(h / this.piece) || 1; }
 
   /**
    * The lines up to a time. The last piece is a shorter step of its own, so the end is as exact as the rest.
+   * @param {number} [piece] longest time between drawn points, taken from the first call
    * @returns {{points: number[], end: number[], time: number, reason: 'time' | 'left' | 'undefined' | 'steps'}[]}
    */
-  until(duration) {
+  until(duration, piece = Infinity) {
+    if (this.lines.every(({ steps }) => steps.length === 1)) this.piece = piece;
+    const { size } = this;
     this.#advance(duration);
     const states = this.lines.map(({ steps }) => {
       let low = 0, high = steps.length - 1; // the last step that starts in time
@@ -137,8 +153,8 @@ export class Flow {
       const { p, k: velocity, t, drawn } = states[i];
       const points = line.points.slice(0, drawn);
       if (stopped[i]) return { points, end: p, time: this.direction * t, reason: line.reason };
-      const end = [...next.subarray(3 * i, 3 * i + 3)];
-      if (rest[i] > 0) fillIn(points, p, velocity, end, k[6].subarray(3 * i, 3 * i + 3), rest[i]);
+      const end = [...next.subarray(size * i, size * i + size)];
+      if (rest[i] > 0) fillIn(points, p, velocity, end, k[6].subarray(size * i, size * i + size), rest[i], this.#pieces(rest[i]));
       return { points, end, time: this.direction * duration, reason: 'time' };
     });
   }
@@ -148,12 +164,14 @@ export class Flow {
 export const traceFlow = (field, seeds, time, options) => new Flow(field, seeds, { ...options, backwards: time < 0 }).until(Math.abs(time));
 
 /** Append points of the cubic with positions p, q and velocities a, b at the ends of a step of length h. */
-function fillIn(points, p, a, q, b, h) {
-  const cosine = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) || 1);
-  const pieces = Math.min(24, Math.max(1, Math.ceil(Math.acos(Math.max(-1, Math.min(1, cosine))) / TURN)));
+function fillIn(points, p, a, q, b, h, least) {
+  let product = 0;
+  for (let c = 0; c < p.length; c++) product += a[c] * b[c];
+  const cosine = product / (Math.hypot(...a) * Math.hypot(...b) || 1);
+  const pieces = Math.max(least, Math.min(24, Math.ceil(Math.acos(Math.max(-1, Math.min(1, cosine))) / TURN)));
   for (let i = 1; i <= pieces; i++) {
     const s = i / pieces, r = 1 - s;
-    if (i === pieces) points.push(q[0], q[1], q[2]);
-    else for (let c = 0; c < 3; c++) points.push(r * r * (1 + 2 * s) * p[c] + s * s * (3 - 2 * s) * q[c] + h * s * r * (r * a[c] - s * b[c]));
+    if (i === pieces) points.push(...q);
+    else for (let c = 0; c < p.length; c++) points.push(r * r * (1 + 2 * s) * p[c] + s * s * (3 - 2 * s) * q[c] + h * s * r * (r * a[c] - s * b[c]));
   }
 }
