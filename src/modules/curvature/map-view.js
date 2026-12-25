@@ -52,9 +52,11 @@ export function createMapView({ id, labels }) {
     const coarse = show === 'K' ? K : show === 'H' ? H : H.map((h, i) => (show === 'k1' ? h + root(i) : h - root(i)));
     fillCollapsedSides(coarse);
     const values = halfway(coarse);
-    const strong = percentile(values.map(Math.abs), 0.96);
+    const strong = percentile(values, 0.96);
     // Rounding must not be coloured: compare with the size of the surface, whose own curvature is about 1 / size.
-    const size = mesh.positions.reduce((largest, x) => Math.max(largest, Math.abs(x)), 0) || 1;
+    let size = 0;
+    for (const x of mesh.positions) if (Math.abs(x) > size) size = Math.abs(x);
+    size ||= 1;
     const flat = strong < 1e-9 / (show === 'K' ? size * size : size);
     painted.paint(mesh, surface.domain, values, flat ? Infinity : strong);
     caption = flat ? `${NAMES[show]} = 0 everywhere` : `${NAMES[show]}: orange for positive, blue for negative, full colour from ±${Number(strong.toPrecision(2))}`;

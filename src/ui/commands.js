@@ -30,8 +30,8 @@ export class Commands {
     if (event.defaultPrevented || event.isComposing) return;
     const modifier = event.ctrlKey || event.metaKey;
     const typing = event.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select');
-    // Single keys belong to the text field or open dialog that has the focus.
-    if (!modifier && (typing || document.querySelector('dialog[open]'))) return;
+    // Single keys belong to the text field, dialog or menu in use. Escape, for example, then closes a menu and nothing else.
+    if (!modifier && (typing || document.querySelector('dialog[open], :popover-open'))) return;
     if (event.altKey) return;
     const pressed = `${modifier ? 'Mod+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key.length === 1 ? event.key.toUpperCase() : event.key}`;
     const command = this.all().find(({ keys }) => keys?.includes(pressed));

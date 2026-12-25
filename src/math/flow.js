@@ -42,10 +42,11 @@ export class Flow {
    */
   constructor(field, seeds, { backwards = false, reach = 1e9, outside = () => false, tolerance = 1e-7 } = {}) {
     const size = seeds[0].length;
-    Object.assign(this, { field, direction: backwards ? -1 : 1, reach, outside, tolerance, size, piece: Infinity });
-    const first = this.#evaluate(seeds.flat(), seeds.length);
+    Object.assign(this, { field, direction: backwards ? -1 : 1, reach, outside, tolerance, size, piece: Infinity, buffers: new Map() });
+    const first = new Float64Array(size * seeds.length);
+    this.#evaluate(seeds.flat(), seeds.length, first);
     this.lines = seeds.map((p, i) => {
-      const k = [...first.subarray(size * i, size * i + size)];
+      const k = pointAt(first, i, size);
       const speed = Math.hypot(...k);
       // `steps` holds every accepted state, with the number of drawn coordinates up to there.
       return {
@@ -55,22 +56,32 @@ export class Flow {
     });
   }
 
-  /** Positions and velocities are stored one point after the other: x, y, z, x, y, z, ... */
-  #evaluate(points, count) {
-    const { size } = this;
-    const axes = Array.from({ length: size }, () => new Float64Array(count));
-    for (let a = 0; a < size; a++) for (let i = 0; i < count; i++) axes[a][i] = points[size * i + a];
-    const F = this.field.sample(...axes);
-    const out = new Float64Array(size * count);
-    for (let a = 0; a < size; a++) { const values = F[a][0]; for (let i = 0; i < count; i++) out[size * i + a] = this.direction * values[i]; }
-    return out;
+  /** Working arrays for a number of points. They are kept, because a line takes hundreds of steps. */
+  #workspace(count) {
+    let buffer = this.buffers.get(count);
+    if (!buffer) {
+      const total = this.size * count, array = (length) => new Float64Array(length);
+      buffer = {
+        axes: Array.from({ length: this.size }, () => array(count)),
+        start: array(total), h: array(total), next: array(total), k: Array.from({ length: 7 }, () => array(total)),
+      };
+      this.buffers.set(count, buffer);
+    }
+    return buffer;
   }
 
-  /** One step for each state, of its own length h. Returns the new points and all seven velocities. */
+  /** Positions and velocities are stored one point after the other: x, y, z, x, y, z, ... Writes velocities to `out`. */
+  #evaluate(points, count, out) {
+    const { size } = this, { axes } = this.#workspace(count);
+    for (let a = 0; a < size; a++) for (let i = 0; i < count; i++) axes[a][i] = points[size * i + a];
+    const F = this.field.sample(...axes);
+    for (let a = 0; a < size; a++) { const values = F[a][0]; for (let i = 0; i < count; i++) out[size * i + a] = this.direction * values[i]; }
+  }
+
+  /** One step for each state, of its own length h. Returns the new points and all seven velocities, until the next step. */
   #step(states, lengths) {
     const { size } = this, total = size * states.length;
-    const start = new Float64Array(total), h = new Float64Array(total), next = new Float64Array(total);
-    const k = [new Float64Array(total)];
+    const { start, h, next, k } = this.#workspace(states.length);
     states.forEach((state, i) => { start.set(state.p, size * i); k[0].set(state.k, size * i); h.fill(lengths[i], size * i, size * i + size); });
     for (let stage = 1; stage < 7; stage++) {
       const weights = A[stage];
@@ -79,7 +90,7 @@ export class Flow {
         for (let j = 0; j < stage; j++) slope += weights[j] * k[j][c];
         next[c] = start[c] + h[c] * slope;
       }
-      k.push(this.#evaluate(next, states.length));
+      this.#evaluate(next, states.length, k[stage]);
     }
     return { next, k };
   }
@@ -115,18 +126,18 @@ export class Flow {
       if (line.h < 1e-14 * (1 + t)) line.reason = 'undefined';
       return;
     }
-    const end = [...next.subarray(size * i, size * i + size)];
+    const end = pointAt(next, i, size);
     if (this.outside(end)) { // close in on the crossing by halving
       line.wall = t + h;
       line.h = h / 2;
       if (h < AT_WALL * (1 + t)) line.reason = 'left';
       return;
     }
-    const arrival = [...k[6].subarray(size * i, size * i + size)]; // also the first stage of the next step
+    const arrival = pointAt(k[6], i, size); // also the first stage of the next step
     if (line.wall < Infinity) line.h = Math.min(line.h, (line.wall - t - h) / 2);
     fillIn(line.points, p, velocity, end, arrival, h, this.#pieces(h));
     line.steps.push({ t: t + h, p: end, k: arrival, drawn: line.points.length });
-    if (Math.hypot(...end) > this.reach || line.wall - t - h < AT_WALL * (1 + t)) line.reason = 'left';
+    if (norm(end) > this.reach || line.wall - t - h < AT_WALL * (1 + t)) line.reason = 'left';
     else if (line.points.length > size * MAX_POINTS) line.reason = 'steps';
   }
 
@@ -153,8 +164,8 @@ export class Flow {
       const { p, k: velocity, t, drawn } = states[i];
       const points = line.points.slice(0, drawn);
       if (stopped[i]) return { points, end: p, time: this.direction * t, reason: line.reason };
-      const end = [...next.subarray(size * i, size * i + size)];
-      if (rest[i] > 0) fillIn(points, p, velocity, end, k[6].subarray(size * i, size * i + size), rest[i], this.#pieces(rest[i]));
+      const end = pointAt(next, i, size);
+      if (rest[i] > 0) fillIn(points, p, velocity, end, pointAt(k[6], i, size), rest[i], this.#pieces(rest[i]));
       return { points, end, time: this.direction * duration, reason: 'time' };
     });
   }
@@ -163,15 +174,28 @@ export class Flow {
 /** Follow the field from each seed for a time, which may be negative. */
 export const traceFlow = (field, seeds, time, options) => new Flow(field, seeds, { ...options, backwards: time < 0 }).until(Math.abs(time));
 
+/** Point i of an array that holds points of `size` numbers each. */
+function pointAt(values, i, size) {
+  const point = new Array(size);
+  for (let a = 0; a < size; a++) point[a] = values[size * i + a];
+  return point;
+}
+
+function norm(p) {
+  let sum = 0;
+  for (let a = 0; a < p.length; a++) sum += p[a] * p[a];
+  return Math.sqrt(sum);
+}
+
 /** Append points of the cubic with positions p, q and velocities a, b at the ends of a step of length h. */
 function fillIn(points, p, a, q, b, h, least) {
   let product = 0;
   for (let c = 0; c < p.length; c++) product += a[c] * b[c];
-  const cosine = product / (Math.hypot(...a) * Math.hypot(...b) || 1);
+  const cosine = product / (norm(a) * norm(b) || 1);
   const pieces = Math.max(least, Math.min(24, Math.ceil(Math.acos(Math.max(-1, Math.min(1, cosine))) / TURN)));
   for (let i = 1; i <= pieces; i++) {
     const s = i / pieces, r = 1 - s;
-    if (i === pieces) points.push(...q);
+    if (i === pieces) for (let c = 0; c < p.length; c++) points.push(q[c]);
     else for (let c = 0; c < p.length; c++) points.push(r * r * (1 + 2 * s) * p[c] + s * s * (3 - 2 * s) * q[c] + h * s * r * (r * a[c] - s * b[c]));
   }
 }

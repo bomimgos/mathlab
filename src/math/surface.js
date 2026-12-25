@@ -33,11 +33,14 @@ export class Surface {
   /** Position and all partial derivatives up to second order at one point, as 3-vectors. */
   jet(u, v) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
 
-  /** Jets on the grid us x vs: result[axis][component][point]. */
-  sample(us, vs, order = 1) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
+  /**
+   * Jets on the grid us x vs: result[axis][component][point]. A caller that samples many times may hand back an
+   * earlier result of the same size and order, whose arrays may then be overwritten and returned.
+   */
+  sample(us, vs, order = 1, earlier) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
 
   /** The same at separate points (us[i], vs[i]). */
-  sampleAt(us, vs, order = 2) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
+  sampleAt(us, vs, order = 2, earlier) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
 
   /** Derivative formulas from symbolic.js, or null when there are none to show. */
   formulas() { return null; }
@@ -79,9 +82,9 @@ export class ParametricSurface extends Surface {
     return { p: vector(0), ru: vector(1), rv: vector(2), ruu: vector(3), ruv: vector(4), rvv: vector(5) };
   }
 
-  sample(us, vs, order = 1) { return this.program.evaluateGrid(us, vs, this.values, order); }
+  sample(us, vs, order = 1, earlier) { return this.program.evaluateGrid(us, vs, this.values, order, earlier); }
 
-  sampleAt(us, vs, order = 2) { return this.program.evaluate([us, vs], this.values, us.length, order); }
+  sampleAt(us, vs, order = 2, earlier) { return this.program.evaluate([us, vs], this.values, us.length, order, earlier); }
 
   /** Formulas contain parameter names, not their numbers, so they last as long as the program does. */
   formulas() {

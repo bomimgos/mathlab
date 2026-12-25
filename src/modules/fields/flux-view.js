@@ -24,7 +24,7 @@ export function createFluxView({ id, labels }) {
     const { surface, field, sign } = value;
     const mesh = tessellate(surface, CELLS, CELLS);
     const through = normalComponent(field, mesh.positions, mesh.normals);
-    painted.paint(mesh, surface.domain, through, sign * (percentile(through.map(Math.abs), 0.98) || 1));
+    painted.paint(mesh, surface.domain, through, sign * (percentile(through, 0.98) || 1));
   }
 
   /** The field itself on the surface, so that its angle to the surface can be seen. */

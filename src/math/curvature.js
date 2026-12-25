@@ -12,6 +12,7 @@ import { boundary } from './boundary.js';
 import { quadrature, refine } from './integrate.js';
 import { add, cross, dot, length, scale } from './vec3.js';
 
+const STRIP = 8; // rows; `quadrature` always gives a multiple of 8
 const UMBILIC = 1e-9; // relative difference of k1 and k2 below which all directions count as equal
 
 /**
@@ -78,13 +79,19 @@ export function gaussBonnet(surface) {
   const { sides, vertices, chi, oneSided, closed } = boundary(surface);
   const { total, area } = refine([2, 4, 8, 16], (parts) => {
     const u = quadrature(surface.domain.u, parts), v = quadrature(surface.domain.v, parts);
-    const values = curvatures(surface.sample(u.nodes, v.nodes, 2));
-    let sum = 0, size = 0, covered = 0;
-    values.K.forEach((K, i) => {
-      const column = i % u.nodes.length, w = u.weights[column] * v.weights[(i - column) / u.nodes.length] * values.area[i];
-      if (values.area[i] === 0) return;
-      sum += K * w; size += Math.abs(K) * w; covered += w;
-    });
+    let sum = 0, size = 0, covered = 0, sample;
+    // A few rows at a time, in the same arrays: they stay in the processor's cache, and nothing is allocated.
+    for (let start = 0; start < v.nodes.length; start += STRIP) {
+      sample = surface.sample(u.nodes, v.nodes.subarray(start, start + STRIP), 2, sample);
+      const { K, area } = curvatures(sample);
+      for (let row = 0, i = 0; row < STRIP; row++) {
+        for (let column = 0; column < u.nodes.length; column++, i++) {
+          if (area[i] === 0) continue;
+          const w = u.weights[column] * v.weights[start + row] * area[i];
+          sum += K[i] * w; size += Math.abs(K[i]) * w; covered += w;
+        }
+      }
+    }
     return { total: [sum, 1 + size], area: [covered, covered] }; // angles: 1 is a natural unit
   });
 

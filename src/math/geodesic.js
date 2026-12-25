@@ -18,11 +18,18 @@ import { dot, length } from './vec3.js';
 
 /** The field (u', v', u'', v'') that geodesics follow. */
 class GeodesicField {
-  constructor(surface) { this.surface = surface; }
+  constructor(surface) {
+    this.surface = surface;
+    this.buffers = new Map(); // by number of points: following a curve asks for a few points, thousands of times
+  }
 
+  /** The result is overwritten by the next call for as many points. */
   sample(us, vs, du, dv) {
-    const [X, Y, Z] = this.surface.sampleAt(us, vs, 2);
-    const count = us.length, ddu = new Float64Array(count), ddv = new Float64Array(count);
+    const count = us.length;
+    let buffer = this.buffers.get(count);
+    if (!buffer) this.buffers.set(count, (buffer = { jets: undefined, ddu: new Float64Array(count), ddv: new Float64Array(count) }));
+    const { ddu, ddv } = buffer;
+    const [X, Y, Z] = buffer.jets = this.surface.sampleAt(us, vs, 2, buffer.jets);
     for (let i = 0; i < count; i++) {
       const p = du[i], q = dv[i];
       const ax = X[1][i], ay = Y[1][i], az = Z[1][i], bx = X[2][i], by = Y[2][i], bz = Z[2][i];

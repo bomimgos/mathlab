@@ -32,12 +32,12 @@ export function paintSigned(values, strong) {
 }
 
 /**
- * The value below which the given share of the numbers lies. One spike then cannot dim everything else.
+ * The size below which the given share of the numbers lies, whatever their sign. One spike then cannot dim everything else.
  * This only sets a colour scale, so a thousand evenly spaced numbers are enough to estimate it.
  */
 export function percentile(values, share) {
   const step = Math.ceil(values.length / 1000);
-  const some = Float64Array.from({ length: Math.ceil(values.length / (step || 1)) }, (_, i) => values[i * step]).filter(Number.isFinite).sort();
+  const some = Float64Array.from({ length: Math.ceil(values.length / (step || 1)) }, (_, i) => Math.abs(values[i * step])).filter(Number.isFinite).sort();
   return some.length ? some[Math.min(some.length - 1, Math.floor(share * some.length))] : 0;
 }
 

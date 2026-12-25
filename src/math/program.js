@@ -23,6 +23,11 @@
  *      instruction records which variables it depends on, and `evaluateGrid` repeats only what changes
  *      from row to row. A torus on a 128 x 128 grid then needs 129 cosines of u instead of 16,641.
  *
+ *   4. Derivatives that are always 0. cos(u) has no derivative along v, and u no second derivative at all. Which
+ *      components of a jet can differ from 0 follows from the instructions alone, so it is worked out once. The
+ *      others are never computed, added or multiplied. For a product of a function of u and a function of v,
+ *      6 multiplications are left out of 15.
+ *
  * Nothing here generates code from strings, so it also works under a strict content security policy.
  */
 import { CONSTANTS, FormulaError } from './parser.js';
@@ -35,6 +40,37 @@ export const jetSize = (n, order) => 1 + (order >= 1 ? n : 0) + (order >= 2 ? (n
 export function hessianIndex(n, i, j) {
   if (i > j) [i, j] = [j, i];
   return 1 + n + i * n - (i * (i - 1)) / 2 + (j - i);
+}
+
+/** The variables i <= j that component c of a jet is differentiated by, for each second derivative. */
+const pairs = new Map();
+function secondDerivatives(n) {
+  if (!pairs.has(n)) {
+    const list = [];
+    for (let i = 1; i <= n; i++) for (let j = i; j <= n; j++) list.push([i, j]);
+    pairs.set(n, list);
+  }
+  return pairs.get(n);
+}
+
+/**
+ * Which components of an instruction's jet can differ from 0, as bits, from those of its operands: the sum,
+ * product and chain rules, asking only whether any term is left.
+ */
+function liveComponents(op, a, b, variable, n) {
+  if (op === 'const' || op === 'param') return 1;
+  if (op === 'var') return 1 | (1 << (1 + variable));
+  if (op === 'neg') return a;
+  if (op === 'add' || op === 'sub') return a | b;
+  const has = (live, c) => (live >> c) & 1;
+  const product = op === 'mul';
+  let live = product ? a | b : a; // the value and the first derivatives
+  secondDerivatives(n).forEach(([i, j], k) => {
+    const c = 1 + n + k;
+    const crossed = product ? (has(a, i) & has(b, j)) | (has(a, j) & has(b, i)) : has(a, i) & has(a, j);
+    if (crossed) live |= 1 << c;
+  });
+  return live;
 }
 
 /**
@@ -131,7 +167,8 @@ class TapeBuilder {
       register = this.code.length;
       // Bit i is set when the instruction depends on variable i.
       const mask = op === 'var' ? 1 << extra : (a >= 0 ? this.code[a].mask : 0) | (b >= 0 ? this.code[b].mask : 0);
-      this.code.push({ op, a, b, extra, mask });
+      const live = liveComponents(op, this.code[a]?.live, this.code[b]?.live, extra, this.variables.length);
+      this.code.push({ op, a, b, extra, mask, live });
       this.known.set(key, register);
     }
     return register;
@@ -190,12 +227,12 @@ export class Program {
    * @param {ArrayLike<number>} values parameter values, in the order given at construction
    * @param {number} count
    * @param {0|1|2} order highest derivative wanted
+   * @param {Float64Array[][]} [result] an earlier result of this program for the same count and order, to overwrite
    * @returns {Float64Array[][]} result[output][component][point]
    */
-  evaluate(inputs, values, count, order = 0) {
+  evaluate(inputs, values, count, order = 0, result = this.#result(jetSize(this.variables.length, order), count)) {
     const n = this.variables.length;
     const size = jetSize(n, order);
-    const result = this.outputs.map(() => Array.from({ length: size }, () => new Float64Array(count)));
     // Following a flow line asks for a few points at a time, so do not fill a whole block for them.
     const block = Math.min(BLOCK, 2 ** Math.ceil(Math.log2(count || 1)));
     const registers = this.#workspace(size, block);
@@ -206,12 +243,15 @@ export class Program {
       for (let i = 0; i < this.code.length; i++) {
         const step = this.code[i];
         if (start > 0 && step.mask === 0) continue;
-        execute(step, registers, i, step.mask === 0 ? block : length, inputs, values, start, n, order, size);
+        execute(step, this.code, registers, i, step.mask === 0 ? block : length, inputs, values, start, n, order, size);
       }
       this.outputs.forEach((register, output) => {
+        const { live } = this.code[register];
         for (let c = 0; c < size; c++) {
-          const source = registers[register][c];
-          result[output][c].set(length === block ? source : source.subarray(0, length), start);
+          if (!((live >> c) & 1)) continue;
+          const source = registers[register][c], target = result[output][c];
+          if (length === block) target.set(source, start);
+          else for (let p = 0; p < length; p++) target[start + p] = source[p];
         }
       });
     }
@@ -220,13 +260,12 @@ export class Program {
 
   /**
    * Evaluate a two-variable program on the grid us x vs, stored row by row (first variable fastest).
-   * Gives the same numbers as `evaluate` on the expanded grid.
+   * Gives the same numbers as `evaluate` on the expanded grid, and may overwrite an earlier result in the same way.
    */
-  evaluateGrid(us, vs, values, order = 0) {
+  evaluateGrid(us, vs, values, order = 0, result = this.#result(jetSize(2, order), us.length * vs.length)) {
     const width = us.length;
-    const count = width * vs.length;
+    if (width === 1) return this.evaluate([new Float64Array(vs.length).fill(us[0]), vs], values, vs.length, order, result); // one long batch
     const size = jetSize(2, order);
-    const result = this.outputs.map(() => Array.from({ length: size }, () => new Float64Array(count)));
     const registers = this.#workspace(size, width);
     const inputs = [us, null];
 
@@ -235,14 +274,15 @@ export class Program {
       for (let i = 0; i < this.code.length; i++) {
         const step = this.code[i];
         if (step.mask < 2) { // constant, or a function of u alone: the same in every row
-          if (row === 0) execute(step, registers, i, width, inputs, values, 0, 2, order, size);
+          if (row === 0) execute(step, this.code, registers, i, width, inputs, values, 0, 2, order, size);
         } else if (step.mask === 2) { // a function of v alone: one value for the whole row
-          execute(step, registers, i, 1, inputs, values, 0, 2, order, size);
-          for (const component of registers[i]) component.fill(component[0]);
-        } else execute(step, registers, i, width, inputs, values, 0, 2, order, size);
+          execute(step, this.code, registers, i, 1, inputs, values, 0, 2, order, size);
+          for (let c = 0; c < size; c++) if ((step.live >> c) & 1) registers[i][c].fill(registers[i][c][0]);
+        } else execute(step, this.code, registers, i, width, inputs, values, 0, 2, order, size);
       }
       this.outputs.forEach((register, output) => {
-        for (let c = 0; c < size; c++) result[output][c].set(registers[register][c], row * width);
+        const { live } = this.code[register];
+        for (let c = 0; c < size; c++) if ((live >> c) & 1) result[output][c].set(registers[register][c], row * width);
       });
     }
     return result;
@@ -253,6 +293,9 @@ export class Program {
     const jets = this.evaluate(point.map((x) => [x]), values, 1, order);
     return jets.map((components) => Float64Array.from(components, (column) => column[0]));
   }
+
+  /** New arrays start at 0, which is already right for every component that is always 0. */
+  #result(size, count) { return this.outputs.map(() => Array.from({ length: size }, () => new Float64Array(count))); }
 
   /** Registers are kept between calls, so dragging a slider does not allocate them again. */
   #workspace(size, width) {
@@ -269,52 +312,71 @@ export class Program {
 
 const scratch = new Float64Array(3);
 
-function execute({ op, a, b, extra, mask }, registers, target, count, inputs, values, start, n, order, size) {
+/** Components that are always 0 are not touched: registers start at 0 and stay so. */
+function execute({ op, a, b, extra, live }, code, registers, target, count, inputs, values, start, n, order, size) {
   const out = registers[target];
-  const A = registers[a];
-  const B = registers[b];
+  const A = registers[a], B = registers[b];
+  const inA = a < 0 ? 0 : code[a].live, inB = b < 0 ? 0 : code[b].live;
   switch (op) {
-    case 'const': case 'param': {
-      out[0].fill(op === 'const' ? extra : values[extra]);
-      for (let c = 1; c < size; c++) out[c].fill(0);
-      return;
-    }
+    case 'const': out[0].fill(extra); return;
+    case 'param': out[0].fill(values[extra]); return;
     case 'var': {
-      const source = inputs[extra];
-      for (let p = 0; p < count; p++) out[0][p] = source[start + p];
-      for (let c = 1; c < size; c++) out[c].fill(c === 1 + extra ? 1 : 0);
+      const source = inputs[extra], z = out[0];
+      for (let p = 0; p < count; p++) z[p] = source[start + p];
+      if (order > 0) out[1 + extra].fill(1);
       return;
     }
     case 'neg':
-      for (let c = 0; c < size; c++) { const x = A[c], z = out[c]; for (let p = 0; p < count; p++) z[p] = -x[p]; }
+      for (let c = 0; c < size; c++) if ((live >> c) & 1) scaled(-1, A[c], out[c], count);
       return;
-    case 'add':
-      for (let c = 0; c < size; c++) { const x = A[c], y = B[c], z = out[c]; for (let p = 0; p < count; p++) z[p] = x[p] + y[p]; }
+    case 'add': case 'sub': {
+      const sign = op === 'add' ? 1 : -1;
+      for (let c = 0; c < size; c++) {
+        const left = (inA >> c) & 1, right = (inB >> c) & 1;
+        if (left && right) combined(A[c], sign, B[c], out[c], count);
+        else if (left) scaled(1, A[c], out[c], count);
+        else if (right) scaled(sign, B[c], out[c], count);
+      }
       return;
-    case 'sub':
-      for (let c = 0; c < size; c++) { const x = A[c], y = B[c], z = out[c]; for (let p = 0; p < count; p++) z[p] = x[p] - y[p]; }
-      return;
-    case 'mul': return multiply(A, B, out, count, n, order);
-    case 'powc': return unary(powerRule(B[0][0]), A, out, count, mask ? n : 0, mask ? order : 0, size);
-    default: return unary(RULES[op], A, out, count, mask ? n : 0, mask ? order : 0, size);
+    }
+    case 'mul': return multiply(A, B, inA, inB, live, out, count, n, order);
+    default: return unary(op === 'powc' ? powerRule(B[0][0]) : RULES[op], A, inA, live, out, count, n, order);
   }
 }
 
+function scaled(factor, x, z, count) { for (let p = 0; p < count; p++) z[p] = factor * x[p]; }
+function combined(x, factor, y, z, count) { for (let p = 0; p < count; p++) z[p] = x[p] + factor * y[p]; }
+function product(x, y, z, count) { for (let p = 0; p < count; p++) z[p] = x[p] * y[p]; }
+function addProduct(x, y, z, count) { for (let p = 0; p < count; p++) z[p] += x[p] * y[p]; }
+function twoProducts(x, y, s, t, z, count) { for (let p = 0; p < count; p++) z[p] = x[p] * y[p] + s[p] * t[p]; }
+
 /** Product rule: (fg)_i = f_i g + f g_i and (fg)_ij = f_ij g + f_i g_j + f_j g_i + f g_ij. */
-function multiply(A, B, out, count, n, order) {
-  const f = A[0], g = B[0], value = out[0];
-  for (let p = 0; p < count; p++) value[p] = f[p] * g[p];
+function multiply(A, B, inA, inB, live, out, count, n, order) {
+  const f = A[0], g = B[0];
+  product(f, g, out[0], count);
   if (order < 1) return;
   for (let i = 1; i <= n; i++) {
-    const fi = A[i], gi = B[i], z = out[i];
-    for (let p = 0; p < count; p++) z[p] = fi[p] * g[p] + f[p] * gi[p];
+    const left = (inA >> i) & 1, right = (inB >> i) & 1;
+    if (left && right) twoProducts(A[i], g, f, B[i], out[i], count);
+    else if (left) product(A[i], g, out[i], count);
+    else if (right) product(f, B[i], out[i], count);
   }
   if (order < 2) return;
   let c = n + 1;
   for (let i = 1; i <= n; i++) {
     for (let j = i; j <= n; j++, c++) {
+      if (!((live >> c) & 1)) continue;
       const fi = A[i], fj = A[j], gi = B[i], gj = B[j], fij = A[c], gij = B[c], z = out[c];
-      for (let p = 0; p < count; p++) z[p] = fij[p] * g[p] + fi[p] * gj[p] + fj[p] * gi[p] + f[p] * gij[p];
+      const terms = ((inA >> c) & 1) | (((inA >> i) & (inB >> j) & 1) << 1) | (((inA >> j) & (inB >> i) & 1) << 2) | (((inB >> c) & 1) << 3);
+      if (terms === 15) {
+        for (let p = 0; p < count; p++) z[p] = fij[p] * g[p] + fi[p] * gj[p] + fj[p] * gi[p] + f[p] * gij[p];
+        continue;
+      }
+      let write = product;
+      if (terms & 1) { write(fij, g, z, count); write = addProduct; }
+      if (terms & 2) { write(fi, gj, z, count); write = addProduct; }
+      if (terms & 4) { write(fj, gi, z, count); write = addProduct; }
+      if (terms & 8) write(f, gij, z, count);
     }
   }
 }
@@ -323,22 +385,22 @@ let first = new Float64Array(BLOCK);
 let second = new Float64Array(BLOCK);
 
 /** Chain rule: phi(f)_i = phi' f_i and phi(f)_ij = phi'' f_i f_j + phi' f_ij. */
-function unary(rule, A, out, count, n, order, size) {
+function unary(rule, A, inA, live, out, count, n, order) {
   if (count > first.length) { first = new Float64Array(count); second = new Float64Array(count); }
+  // Without a live derivative the argument is constant. Its derivatives are 0 even where phi' is undefined, as for sqrt(0).
+  if (live === 1) order = 0;
   rule(A[0], out[0], first, second, count, order);
-  // A constant argument has zero derivatives even where phi' is undefined, such as sqrt(0).
-  if (n === 0) { for (let c = 1; c < size; c++) out[c].fill(0); return; }
   if (order < 1) return;
-  for (let i = 1; i <= n; i++) {
-    const fi = A[i], z = out[i];
-    for (let p = 0; p < count; p++) z[p] = first[p] * fi[p];
-  }
+  for (let i = 1; i <= n; i++) if ((inA >> i) & 1) product(first, A[i], out[i], count);
   if (order < 2) return;
   let c = n + 1;
   for (let i = 1; i <= n; i++) {
     for (let j = i; j <= n; j++, c++) {
+      if (!((live >> c) & 1)) continue;
       const fi = A[i], fj = A[j], fij = A[c], z = out[c];
-      for (let p = 0; p < count; p++) z[p] = second[p] * fi[p] * fj[p] + first[p] * fij[p];
+      if (!((inA >> c) & 1)) for (let p = 0; p < count; p++) z[p] = second[p] * fi[p] * fj[p];
+      else if (!((inA >> i) & (inA >> j) & 1)) product(first, fij, z, count);
+      else for (let p = 0; p < count; p++) z[p] = second[p] * fi[p] * fj[p] + first[p] * fij[p];
     }
   }
 }
