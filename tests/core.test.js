@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { MathDocument } from '../src/core/document.js';
+import { Evaluator } from '../src/core/evaluator.js';
+import { nameProblem, renameObject, uniqueName } from '../src/core/naming.js';
+import { Registry } from '../src/core/registry.js';
+import { fromText, toText } from '../src/core/storage.js';
+import { parameter } from '../src/modules/parameters/index.js';
+import { surfaceType } from '../src/modules/surfaces/surface-type.js';
+import { tangentPlaneType } from '../src/modules/surfaces/tangent-plane-type.js';
+import { close, random } from './helpers.js';
+
+function workspace() {
+  const registry = new Registry();
+  const counts = {};
+  for (const type of [parameter, surfaceType, tangentPlaneType]) {
+    registry.register({ ...type, compute(...args) { counts[type.type] = (counts[type.type] ?? 0) + 1; return type.compute(...args); } });
+  }
+  const document = new MathDocument(registry);
+  const evaluator = new Evaluator(document);
+  const add = (type, name, props) => document.transact('Add', (edit) => edit.add({ type, name, props }));
+  return {
+    registry, document, evaluator, counts,
+    number: (name, value) => add('parameters.number', name, { value }),
+    surface: (name, props) => add('surfaces.parametric', name, props),
+    plane: (name, props) => add('surfaces.tangentPlane', name, props),
+    set: (id, props, options) => document.transact('Edit', (edit) => edit.setProps(id, props), options),
+    value: (id) => evaluator.result(id).value,
+    error: (id) => evaluator.result(id).error,
+  };
+}
+
+test('values follow their dependencies, in any order of creation', () => {
+  const w = workspace();
+  const b = w.number('b', '2*a');
+  assert.equal(w.error(b).unknownName, 'a');
+  const a = w.number('a', '3');
+  assert.equal(w.value(b), 6);
+  w.set(a, { value: '5' });
+  assert.equal(w.value(b), 10);
+});
+
+test('only what depends on an edit is recomputed', () => {
+  const w = workspace();
+  const a = w.number('a', '1');
+  w.number('c', '1');
+  w.surface('uses a', { z: 'a*u' });
+  const other = w.surface('uses c', { z: 'c*v' });
+  const before = w.value(other);
+  w.counts['surfaces.parametric'] = 0;
+  w.set(a, { value: '2' });
+  assert.equal(w.counts['surfaces.parametric'], 1);
+  w.set(a, { value: '4/2' }); // different text, same number: stops at the parameter
+  assert.equal(w.counts['surfaces.parametric'], 1);
+  w.set(other, { color: '#ffffff' }); // appearance never recomputes
+  assert.equal(w.value(other), before);
+  assert.equal(w.counts['surfaces.parametric'], 1);
+});
+
+test('changing a number keeps the compiled program', () => {
+  const w = workspace();
+  const a = w.number('a', '1');
+  const s = w.surface('s', { z: 'a*u' });
+  const { program } = w.value(s);
+  w.set(a, { value: '2' });
+  assert.equal(w.value(s).program, program);
+  w.set(s, { z: 'a*v' });
+  assert.notEqual(w.value(s).program, program);
+});
+
+test('circular definitions are named, and recover when broken', () => {
+  const w = workspace();
+  const a = w.number('a', 'b+1'), b = w.number('b', 'c'), c = w.number('c', 'a'), d = w.number('d', 'a');
+  assert.equal(w.error(a).message, 'Circular definition: “a” → “b” → “c” → “a”');
+  assert.match(w.error(d).message, /^Uses “a”/);
+  w.set(c, { value: '1' });
+  assert.deepEqual([a, b, c, d].map(w.value), [2, 1, 1, 2]);
+});
+
+test('an object that used something deleted says so, and undo restores it', () => {
+  const w = workspace();
+  const s = w.surface('s', { z: 'u*v' });
+  const p = w.plane('p', { surface: s });
+  close(w.value(p).K, -1);
+  w.document.transact('Delete', (edit) => edit.remove(s));
+  assert.match(w.error(p).message, /deleted/);
+  w.document.undo();
+  close(w.value(p).K, -1);
+});
+
+test('a point outside the domain and a surface with an empty domain are errors', () => {
+  const w = workspace();
+  const s = w.surface('s', {});
+  const p = w.plane('p', { surface: s, v: '9' });
+  assert.equal(w.error(p).prop, 'v');
+  w.set(s, { uMin: '3' });
+  assert.equal(w.error(s).prop, 'uMax');
+  assert.match(w.error(p).message, /Uses “s”/);
+});
+
+test('renaming a parameter rewrites formulas but not local variables', () => {
+  const w = workspace();
+  const a = w.number('a', '2');
+  const s = w.surface('s', { z: 'a*u + sin( a )' });
+  renameObject(w.document, a, 'height');
+  assert.equal(w.document.get(s).props.z, 'height*u + sin( height )');
+  assert.equal(w.error(s), null);
+  w.document.undo();
+  assert.equal(w.document.get(s).props.z, 'a*u + sin( a )');
+  for (const bad of ['u', 'sin', 'pi', '2a', '']) assert.ok(nameProblem(w.document, bad, { symbol: true }), bad);
+  assert.equal(uniqueName(w.document, 'a', { symbol: true }), 'a_2');
+});
+
+test('a failed transaction leaves no trace', () => {
+  const w = workspace();
+  const a = w.number('a', '1');
+  const before = toText(w.document);
+  assert.throws(() => w.document.transact('Broken', (edit) => { edit.setProps(a, { value: '9' }); edit.setProps(a, { nope: 1 }); }));
+  assert.equal(toText(w.document), before);
+  assert.equal(w.document.undoLabel, 'Add');
+});
+
+test('merged edits undo together', () => {
+  const w = workspace();
+  const a = w.number('a', '1');
+  for (let i = 2; i < 50; i++) w.set(a, { value: `${i}` }, { merge: 'drag' });
+  w.document.undo();
+  assert.equal(w.value(a), 1);
+  w.document.redo();
+  assert.equal(w.value(a), 49);
+});
+
+test('random edits: undo and redo are exact, and incremental results equal a full recomputation', () => {
+  const next = random(42);
+  const pick = (list) => list[Math.floor(next() * list.length)];
+  for (let round = 0; round < 20; round++) {
+    const w = workspace();
+    const states = [toText(w.document)];
+    for (let step = 0; step < 60; step++) {
+      const objects = w.document.all();
+      const target = objects.length ? pick(objects) : null;
+      const before = toText(w.document);
+      w.document.transact('Edit', (edit) => {
+        const action = next();
+        if (!target || action < 0.35) {
+          const kind = pick(['parameters.number', 'surfaces.parametric', 'surfaces.tangentPlane']);
+          const name = kind === 'parameters.number' ? pick(['a', 'b', 'c', 'd']) : `o${step}`;
+          edit.add({ type: kind, name });
+        } else if (action < 0.5) edit.remove(target.id);
+        else if (action < 0.55) edit.setVisible(target.id, !target.visible);
+        else if (target.type === 'parameters.number') edit.setProps(target.id, { value: pick(['1', '2', 'a+1', 'b*2', 'c', '(', 'd-a']) });
+        else if (target.type === 'surfaces.parametric') edit.setProps(target.id, { z: pick(['u*v', 'a*u', 'b+c*v', 'sin(']), uMax: pick(['2', 'a', '-5']) });
+        else edit.setProps(target.id, { surface: pick(objects).id, u: pick(['0', 'a', '1']) });
+      });
+      const after = toText(w.document);
+      if (after !== before) states.push(after);
+
+      const fresh = workspace();
+      fresh.document.load(fromText(after, fresh.registry).objects);
+      for (const { id } of w.document.all()) {
+        const mine = w.evaluator.result(id), full = fresh.evaluator.result(id);
+        assert.deepEqual(mine.error, full.error);
+        assert.deepEqual(mine.dependencies, full.dependencies);
+        if (typeof mine.value === 'number') assert.equal(mine.value, full.value);
+        else if (mine.value?.p) assert.deepEqual(mine.value, full.value);
+        else if (mine.value) assert.deepEqual(mine.value.jet(0.3, 0.4), full.value.jet(0.3, 0.4));
+      }
+    }
+    for (let i = states.length - 2; i >= 0; i--) { w.document.undo(); assert.equal(toText(w.document), states[i]); }
+    assert.equal(w.document.undo(), false);
+    for (let i = 1; i < states.length; i++) { w.document.redo(); assert.equal(toText(w.document), states[i]); }
+  }
+});
+
+test('files are validated before use', () => {
+  const w = workspace();
+  w.number('a', '1');
+  const good = JSON.parse(toText(w.document, { yaw: 1, pitch: 0, distance: 5, target: [0, 0, 0], orthographic: true }));
+  const read = (change) => { const copy = structuredClone(good); change(copy); return fromText(JSON.stringify(copy), w.registry); };
+  assert.equal(read(() => {}).view.orthographic, true);
+  assert.equal(read((f) => { f.view.distance = -1; }).view, null);
+  assert.throws(() => fromText('{', w.registry), /not valid JSON/);
+  assert.throws(() => read((f) => { f.version = 99; }), /version 99/);
+  assert.throws(() => read((f) => { f.objects[0].type = 'nope'; }), /unknown type/);
+  assert.throws(() => read((f) => { f.objects[0].props.value = 3; }), /must be text/);
+  assert.throws(() => read((f) => { f.objects[0].props.extra = 3; }), /no property/);
+  assert.throws(() => read((f) => { f.objects.push(f.objects[0]); }), /repeated id/);
+});
