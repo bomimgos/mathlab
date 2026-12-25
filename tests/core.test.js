@@ -186,3 +186,16 @@ test('files are validated before use', () => {
   assert.throws(() => read((f) => { f.objects[0].props.extra = 3; }), /no property/);
   assert.throws(() => read((f) => { f.objects.push(f.objects[0]); }), /repeated id/);
 });
+
+test('opening a file that reuses an id for another type of object starts clean', () => {
+  const w = workspace();
+  const id = w.number('a', '3');
+  const other = workspace();
+  assert.equal(other.surface('s', { z: 'u*v' }), id);
+  const events = [];
+  w.evaluator.on('evaluated', () => events.push(w.evaluator.result(id)?.value ?? null));
+  w.document.load(fromText(toText(other.document), w.registry).objects);
+  assert.equal(events[0], null);
+  assert.equal(events[1].jet(2, 3).p[2], 6);
+  assert.notEqual(w.number('a', '1'), id);
+});

@@ -1,0 +1,51 @@
+# MathLab
+
+An interactive 3D laboratory for university mathematics. You type mathematics, see it at once, grab it, and read exact quantities from it.
+
+The core workspace is built, with parametric surfaces and tangent planes as its first module. Linear maps, vector calculus, differential geometry, graphs and polyhedra, and higher dimensions are planned.
+
+## Run it
+
+You need Node 20 or newer. There is nothing to install.
+
+```
+npm start        # then open http://localhost:8000
+npm test         # mathematical and document tests
+npm run bench    # how long a slider step takes
+```
+
+Any static file server works as well. Opening `index.html` directly does not, because browsers do not load ES modules from `file://` pages.
+
+## Use it
+
+- Type a formula such as `(R + a*cos(v))*cos(u)`. Multiplication signs are optional in `2u` or `3sin(v)`.
+- Any unknown name can become a parameter with a slider.
+- Drag the white dot to slide a tangent plane along its surface.
+- Drag to orbit, Shift-drag or right-drag to pan, scroll to zoom at the pointer.
+- Ctrl K (⌘K on a Mac) searches every command.
+
+Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, and the constants `pi`, `tau` and `e`.
+
+## How it is organised
+
+| Folder | Responsibility | May import |
+| --- | --- | --- |
+| `src/math` | Parser, exact derivatives, surfaces | nothing |
+| `src/core` | Document, undo, dependency graph, files | `math` |
+| `src/render` | Camera, grid, picking, drawing on demand | `core`, Three.js |
+| `src/ui` | Panels, menus, commands | `core`, `math` |
+| `src/modules` | One folder per subject | all except `ui` and other modules |
+| `src/main.js` | Connects everything | all |
+
+## Add a module
+
+1. Create `src/modules/<subject>/index.js` that exports `install({ registry, addExamples })`.
+2. Register one or more object types. `src/core/registry.js` documents every field. `compute` must be pure, and throws an `Error` with a readable message when there is no answer.
+3. Optionally give a type a `createView`. `src/render/scene-sync.js` documents what a view provides.
+4. Add the module to the list in `src/main.js`.
+
+The inspector, undo, saving, the Add menu and command search need no further work.
+
+## Third-party code
+
+`vendor/three` holds an unmodified copy of Three.js 0.187.0 (MIT licence).

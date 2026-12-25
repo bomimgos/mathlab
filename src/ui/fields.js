@@ -1,0 +1,90 @@
+/** Editors for property values. Each returns { element, update(value, error) }. */
+import { h, mathText } from './dom.js';
+
+/**
+ * A formula field. Every keystroke is applied at once, valid or not, because the document stores text and
+ * reports errors by itself. All typing until the field loses focus is one undo step.
+ */
+export function formulaField({ label, prefix, onInput, onDone, onDefine }) {
+  const input = h('input', {
+    type: 'text', class: 'formula', 'aria-label': label, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off',
+    oninput: () => onInput(input.value),
+    onblur: onDone,
+    onkeydown: (event) => { if (event.key === 'Enter') input.blur(); },
+  });
+  const problem = h('div', { class: 'problem', role: 'status' });
+  const element = h('div', { class: 'field formula-field' }, h('label', {}, h('span', { class: 'math' }, mathText(prefix ?? label)), input), problem);
+  let shown;
+
+  return {
+    element,
+    input,
+    update(value, error) {
+      // Typing has already put this text in the document, so this writes only for outside changes.
+      if (input.value !== value) input.value = value;
+      const key = error && `${error.message}|${error.position}|${value}`;
+      if (key === shown) return;
+      shown = key;
+      input.setAttribute('aria-invalid', String(Boolean(error)));
+      problem.replaceChildren(...(error ? describe(error, value) : []));
+      if (error?.unknownName && onDefine) {
+        problem.append(' ', h('button', { type: 'button', class: 'link', onclick: () => onDefine(error.unknownName) }, `Add parameter ${error.unknownName}`));
+      }
+    },
+  };
+}
+
+/** Show the message, and the formula with the offending place marked. */
+function describe({ message, position }, source) {
+  if (position === undefined || !source) return [message];
+  const start = Math.max(0, position - 16);
+  const rest = source.slice(position);
+  const bad = /^\w+/.exec(rest)?.[0] ?? rest.slice(0, 1);
+  return [h('code', {}, start > 0 ? '…' : '', source.slice(start, position), h('mark', {}, bad || ' '),
+    source.slice(position + bad.length, position + bad.length + 12)), ` ${message}`];
+}
+
+export function numberField({ label, spec, onChange }) {
+  const input = h('input', {
+    type: 'number', min: spec.min, max: spec.max, step: spec.step ?? 'any',
+    onchange: () => onChange(input.value === '' ? NaN : Number(input.value)),
+  });
+  return {
+    element: h('div', { class: 'field' }, h('label', {}, h('span', {}, label), input)),
+    update(value) { if (Number(input.value) !== value || input.value === '') input.value = value; },
+  };
+}
+
+export function toggleField({ label, onChange }) {
+  const input = h('input', { type: 'checkbox', onchange: () => onChange(input.checked) });
+  return {
+    element: h('div', { class: 'field' }, h('label', {}, h('span', {}, mathText(label)), input)),
+    update(value) { input.checked = value; },
+  };
+}
+
+export function colorField({ label, onInput, onDone }) {
+  const input = h('input', { type: 'color', oninput: () => onInput(input.value), onchange: onDone });
+  return {
+    element: h('div', { class: 'field' }, h('label', {}, h('span', {}, label), input)),
+    update(value) { input.value = value; },
+  };
+}
+
+/** @param {{options: () => [string, string][]}} config choices are read again on every update */
+export function choiceField({ label, options, onChange, empty }) {
+  const select = h('select', { onchange: () => onChange(select.value === '' ? null : select.value) });
+  let known;
+  return {
+    element: h('div', { class: 'field' }, h('label', {}, h('span', {}, label), select)),
+    update(value) {
+      const list = options();
+      const missing = value !== null && !list.some(([option]) => option === value);
+      const all = [...(value === null || !list.length ? [['', empty]] : []), ...(missing ? [[value, 'Deleted object']] : []), ...list];
+      const key = JSON.stringify(all);
+      if (key !== known) select.replaceChildren(...all.map(([option, text]) => h('option', { value: option }, text)));
+      known = key;
+      select.value = value ?? '';
+    },
+  };
+}

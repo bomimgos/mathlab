@@ -4,8 +4,22 @@
 import { Program } from './program.js';
 import { add, cross, dot, isFinite3, length, scale, solve3, sub } from './vec3.js';
 
-/** Below this ratio of |r_u x r_v| to |r_u||r_v| (the sine of their angle) the frame is treated as collapsed. */
-const COLLAPSED = 1e-9;
+const PARALLEL = 1e-9;
+const VANISHED = 1e-12;
+
+/**
+ * Whether r_u and r_v fail to span a plane, given |r_u|, |r_v|, |r_u x r_v|, |r| and the domain's widths.
+ *
+ * There are two ways to fail. The vectors can be parallel, which shows in the sine of their angle. Or one
+ * can vanish, as r_u does at a sphere's pole. In floating point it does not become exactly 0 there:
+ * cos(pi/2) evaluates to 6e-17, and the normal built from that residue would be noise that looks valid.
+ * So each vector is compared, as the distance it covers across the domain, with the size of the surface.
+ */
+function collapsed(a, b, area, position, width, height) {
+  const across = a * width, along = b * height;
+  const smallest = VANISHED * (across + along + position);
+  return !(area > PARALLEL * a * b && across > smallest && along > smallest && area < Infinity);
+}
 
 export class ParametricSurface {
   /**
@@ -47,7 +61,8 @@ export function localGeometry(surface, u, v) {
   const area = length(normal);
   const E = dot(ru, ru), F = dot(ru, rv), G = dot(rv, rv);
   const result = { u, v, p, ru, rv, area, E, F, G, regular: false, n: null, L: null, M: null, N: null, K: null, H: null };
-  if (!isFinite3(p) || !(area > COLLAPSED * Math.sqrt(E * G)) || !Number.isFinite(area)) return result;
+  const { u: [u0, u1], v: [v0, v1] } = surface.domain;
+  if (!isFinite3(p) || collapsed(Math.sqrt(E), Math.sqrt(G), area, length(p), u1 - u0, v1 - v0)) return result;
 
   const n = scale(normal, 1 / area);
   // Only the part of the second derivative that leaves the tangent plane bends the surface.
@@ -95,8 +110,8 @@ export function tessellate(surface, nu, nv) {
     const ax = X[1][i], ay = Y[1][i], az = Z[1][i], bx = X[2][i], by = Y[2][i], bz = Z[2][i];
     const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
     const size = Math.sqrt(nx * nx + ny * ny + nz * nz);
-    const reference = Math.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz));
-    if (size > COLLAPSED * reference && size < Infinity) {
+    const a = Math.sqrt(ax * ax + ay * ay + az * az), b = Math.sqrt(bx * bx + by * by + bz * bz);
+    if (!collapsed(a, b, size, Math.sqrt(x * x + y * y + z * z), us[nu] - us[0], vs[nv] - vs[0])) {
       normals[3 * i] = nx / size; normals[3 * i + 1] = ny / size; normals[3 * i + 2] = nz / size;
     } else needsNormal.push(i);
   }

@@ -77,6 +77,11 @@ test('degenerate points are reported, not invented', () => {
   const pole = localGeometry(sphere(), 1, 0);
   assert.equal(pole.regular, false); assert.equal(pole.n, null); assert.equal(pole.K, null);
   closeVector(pole.p, [0, 0, 1]);
+  // sin(pi) and cos(pi/2) are not exactly 0 in floating point, and must not pass for real lengths.
+  assert.equal(localGeometry(sphere(), 1, PI).regular, false);
+  const latitude = surface('cos(v)*cos(u)', 'cos(v)*sin(u)', 'sin(v)', [0, 2 * PI], [-PI / 2, PI / 2]);
+  assert.equal(localGeometry(latitude, 1, PI / 2).regular, false);
+  close(localGeometry(latitude, 1, PI / 2 - 1e-5).K, 1, 1e-9);
   const cone = localGeometry(surface('v*cos(u)', 'v*sin(u)', 'v', [0, 6], [0, 1]), 1, 0);
   assert.equal(cone.regular, false);
   // Tiny but regular surfaces must not be mistaken for collapsed ones.

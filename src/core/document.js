@@ -124,20 +124,29 @@ export class MathDocument extends Emitter {
     return true;
   }
 
+  clearHistory() { this.#undo.length = this.#redo.length = 0; }
+
   /** Replace everything, for opening a file. History starts afresh. */
   load(objects) {
-    const ids = new Set(this.#order);
     const next = objects.map((object) => this.#freeze({
       ...object, props: this.registry.completeProps(object.type, object.props),
     }));
+    // Announce an empty document first. A file may reuse an id for a different type of object, and this
+    // way every listener discards what it kept for the old one without having to think of that case.
+    const old = new Set(this.#order);
+    this.#objects = new Map();
+    this.#order = [];
+    this.clearHistory();
+    this.emit('change', { ids: old });
+
     this.#objects = new Map(next.map((object) => [object.id, object]));
     this.#order = next.map((object) => object.id);
-    this.#undo.length = this.#redo.length = 0;
-    for (const id of this.#order) ids.add(id);
-    this.emit('change', { ids, loaded: true });
+    // Never hand out an id that this session has seen, since undo could bring its first owner back.
+    for (const id of this.#order) this.#nextId = Math.max(this.#nextId, (Number(/^o(\d+)$/.exec(id)?.[1]) || 0) + 1);
+    this.emit('change', { ids: new Set(this.#order) });
   }
 
-  #announce(changes) { this.emit('change', { ids: new Set(changes.map((change) => change.id)), loaded: false }); }
+  #announce(changes) { this.emit('change', { ids: new Set(changes.map((change) => change.id)) }); }
 
   #require(id) {
     const object = this.#objects.get(id);
@@ -151,7 +160,6 @@ export class MathDocument extends Emitter {
   }
 
   #freshId() {
-    while (this.#objects.has(`o${this.#nextId}`)) this.#nextId++;
     return `o${this.#nextId++}`;
   }
 
