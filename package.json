@@ -1,0 +1,12 @@
+{
+  "name": "mathlab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "An interactive 3D laboratory for university mathematics",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test tests/*.test.js"
+  }
+}
