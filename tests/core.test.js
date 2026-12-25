@@ -2,10 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MathDocument } from '../src/core/document.js';
 import { Evaluator } from '../src/core/evaluator.js';
+import { openExample } from '../src/core/insert.js';
 import { nameProblem, renameObject, uniqueName } from '../src/core/naming.js';
 import { Registry } from '../src/core/registry.js';
+import { Selection } from '../src/core/selection.js';
 import { fromText, toText } from '../src/core/storage.js';
+import { examples as linearExamples } from '../src/modules/linear/examples.js';
+import { matrixType } from '../src/modules/linear/matrix-type.js';
+import { transformedType } from '../src/modules/linear/transformed-type.js';
 import { parameter } from '../src/modules/parameters/index.js';
+import { examples as surfaceExamples } from '../src/modules/surfaces/examples.js';
 import { surfaceType } from '../src/modules/surfaces/surface-type.js';
 import { tangentPlaneType } from '../src/modules/surfaces/tangent-plane-type.js';
 import { close, random } from './helpers.js';
@@ -13,7 +19,7 @@ import { close, random } from './helpers.js';
 function workspace() {
   const registry = new Registry();
   const counts = {};
-  for (const type of [parameter, surfaceType, tangentPlaneType]) {
+  for (const type of [parameter, surfaceType, tangentPlaneType, matrixType, transformedType]) {
     registry.register({ ...type, compute(...args) { counts[type.type] = (counts[type.type] ?? 0) + 1; return type.compute(...args); } });
   }
   const document = new MathDocument(registry);
@@ -198,4 +204,34 @@ test('opening a file that reuses an id for another type of object starts clean',
   assert.equal(events[0], null);
   assert.equal(events[1].jet(2, 3).p[2], 6);
   assert.notEqual(w.number('a', '1'), id);
+});
+
+test('every example opens without errors, and undo removes it', () => {
+  const w = workspace();
+  const selection = new Selection(w.document);
+  for (const example of [...surfaceExamples, ...linearExamples]) {
+    openExample({ document: w.document, selection }, example);
+    for (const { id, name, type } of w.document.all()) {
+      assert.equal(w.error(id), null, `${example.title}: ${name}`);
+      for (const { label } of w.registry.get(type).readouts?.(w.value(id)) ?? []) assert.ok(label);
+    }
+    w.document.undo();
+    assert.equal(w.document.size, 0);
+  }
+});
+
+test('modules meet through value kinds: a tangent plane on a surface moved by a matrix', () => {
+  const w = workspace();
+  const a = w.number('a', '1');
+  const s = w.surface('s', { z: 'u^2+v^2' });
+  const add = (type, name, props) => w.document.transact('Add', (edit) => edit.add({ type, name, props }));
+  const m = add('linear.matrix', 'm', { m33: 'a' });
+  const image = add('linear.transformedSurface', 'i', { surface: s, matrix: m });
+  const plane = w.plane('p', { surface: image });
+  close(w.value(plane).K, 4);
+  w.set(a, { value: '3' }); // three times as steep a bowl: K = (2*3)^2
+  close(w.value(plane).K, 36);
+  close(w.value(m).det, 3);
+  w.set(image, { surface: image }); // a surface cannot be its own source
+  assert.match(w.error(image).message, /Circular/);
 });

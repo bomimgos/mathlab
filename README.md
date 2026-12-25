@@ -2,7 +2,7 @@
 
 An interactive 3D laboratory for university mathematics. You type mathematics, see it at once, grab it, and read exact quantities from it.
 
-The core workspace is built, with parametric surfaces and tangent planes as its first module. Linear maps, vector calculus, differential geometry, graphs and polyhedra, and higher dimensions are planned.
+Two modules are built: parametric surfaces with tangent planes, and linear transformations. Vector calculus, differential geometry, graphs and polyhedra, and higher dimensions are planned.
 
 ## Run it
 
@@ -21,6 +21,9 @@ Any static file server works as well. Opening `index.html` directly does not, be
 - Type a formula such as `(R + a*cos(v))*cos(u)`. Multiplication signs are optional in `2u` or `3sin(v)`.
 - Any unknown name can become a parameter with a slider.
 - Drag the white dot to slide a tangent plane along its surface.
+- Select a surface to read its derivatives as formulas.
+- Drag the tips of a matrix's three arrows to change its columns.
+- Add a transformed surface to see what a matrix does to any surface.
 - Drag to orbit, Shift-drag or right-drag to pan, scroll to zoom at the pointer.
 - Ctrl K (⌘K on a Mac) searches every command.
 
@@ -30,7 +33,7 @@ Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, a
 
 | Folder | Responsibility | May import |
 | --- | --- | --- |
-| `src/math` | Parser, exact derivatives, surfaces | nothing |
+| `src/math` | Parser, exact derivatives, derivative formulas, surfaces, matrices | nothing |
 | `src/core` | Document, undo, dependency graph, files | `math` |
 | `src/render` | Camera, grid, picking, drawing on demand | `core`, Three.js |
 | `src/ui` | Panels, menus, commands | `core`, `math` |

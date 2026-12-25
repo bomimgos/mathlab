@@ -4,7 +4,8 @@
  */
 import { renameObject } from '../core/naming.js';
 import { formatValue, h, mathText } from './dom.js';
-import { choiceField, colorField, formulaField, numberField, toggleField } from './fields.js';
+import { typeset } from './formula.js';
+import { choiceField, colorField, describeProblem, formulaField, numberField, toggleField } from './fields.js';
 
 export function createInspector({ document: doc, evaluator, selection, defineParameter, commands, report }) {
   const element = h('div', { class: 'inspector-body' });
@@ -48,12 +49,25 @@ export function createInspector({ document: doc, evaluator, selection, definePar
     const fields = Object.entries(definition.props).map(([prop, spec]) => ({ prop, spec, ...makeField(prop, spec) }));
     const groups = Map.groupBy(fields, ({ spec }) => spec.group ?? '');
     const measures = h('dl', { class: 'readouts' });
-    const measureSection = h('section', {}, h('h3', {}, 'At this point'), measures);
+    const measureSection = h('section', {}, h('h3', {}, definition.readoutTitle ?? 'Measurements'), measures);
     let rows = [];
+
+    function section(title, members) {
+      const { columns } = members[0].spec;
+      const elements = members.map((field) => field.element);
+      return h('section', {}, title && h('h3', {}, mathText(title)),
+        ...(columns ? [h('div', { class: 'grid', style: `--columns: ${columns}` }, elements)] : elements));
+    }
+
+    function readoutRow() {
+      const row = { term: h('dt', { class: 'math' }), value: h('dd'), formula: h('dd', { class: 'formula' }), note: h('dd', { class: 'note' }) };
+      row.elements = [row.term, row.value, row.formula, row.note];
+      return row;
+    }
 
     element.replaceChildren(
       h('header', {}, h('span', { class: 'kind' }, definition.title), nameInput), problem,
-      ...[...groups].map(([title, members]) => h('section', {}, title && h('h3', {}, mathText(title)), ...members.map((field) => field.element))),
+      ...[...groups].map(([title, members]) => section(title, members)),
       ...(definition.readouts ? [measureSection] : []),
       h('div', { class: 'actions' },
         h('button', { type: 'button', onclick: () => commands.run('object.duplicate') }, 'Duplicate'),
@@ -67,20 +81,29 @@ export function createInspector({ document: doc, evaluator, selection, definePar
         const { value, error } = evaluator.result(id);
         if (nameInput !== document.activeElement) nameInput.value = current.name;
         for (const { prop, update } of fields) update(current.props[prop], error?.prop === prop ? error : null);
-        const attached = fields.some(({ prop, spec }) => error?.prop === prop && spec.kind === 'expr');
-        problem.textContent = error && !attached ? error.message : '';
+        // A matrix entry is too narrow for a message, so its errors are shown at the top too.
+        const attached = fields.find(({ prop, spec }) => error?.prop === prop && spec.kind === 'expr');
+        const general = error && (!attached || attached.spec.columns);
+        problem.replaceChildren(...(general ? describeProblem(error, attached ? current.props[error.prop] : '', defineParameter) : []));
         if (!definition.readouts) return;
 
         const readouts = value === null ? [] : definition.readouts(value);
         measureSection.hidden = !readouts.length;
         if (rows.length !== readouts.length) {
-          rows = readouts.map(({ label }) => ({ value: h('dd'), note: h('dd', { class: 'note' }), term: h('dt', { class: 'math' }, mathText(label)) }));
-          measures.replaceChildren(...rows.flatMap((row) => [row.term, row.value, row.note]));
+          rows = readouts.map(readoutRow);
+          measures.replaceChildren(...rows.flatMap((row) => row.elements));
         }
         readouts.forEach((readout, i) => {
-          rows[i].value.textContent = formatValue(readout.value);
-          rows[i].value.classList.toggle('undefined', readout.value === null);
-          rows[i].note.replaceChildren(mathText(readout.note ?? ''));
+          const row = rows[i];
+          if (row.label !== readout.label) row.term.replaceChildren(mathText(readout.label));
+          row.label = readout.label;
+          row.value.textContent = readout.value === undefined ? '' : formatValue(readout.value);
+          row.value.classList.toggle('undefined', readout.value === null);
+          // Dragging a slider leaves formulas as they are, so typeset only a new one.
+          if (row.shown !== readout.formula) row.formula.replaceChildren(...(readout.formula ? [typeset(readout.formula)] : []));
+          row.shown = readout.formula;
+          row.formula.hidden = !readout.formula;
+          row.note.replaceChildren(mathText(readout.note ?? ''));
         });
       },
     };

@@ -8,7 +8,7 @@ export function insertObject({ document, evaluator, selection }, type, { name, p
   const definition = document.registry.get(type);
   const start = { ...definition.initialProps?.({ document, evaluator, selected: selection.id }), ...props };
   if (definition.valueKind === 'surface') {
-    const count = document.all().filter((object) => object.type === type).length;
+    const count = document.all().filter((object) => document.registry.get(object.type).valueKind === 'surface').length;
     start.color ??= COLORS[count % COLORS.length];
   }
   const { symbol } = definition;

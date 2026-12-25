@@ -6,6 +6,7 @@ import { uniqueName } from './core/naming.js';
 import { Registry } from './core/registry.js';
 import { Selection } from './core/selection.js';
 import { Autosave, fromText, toText } from './core/storage.js';
+import * as linear from './modules/linear/index.js';
 import * as parameters from './modules/parameters/index.js';
 import * as surfaces from './modules/surfaces/index.js';
 import { createGizmo } from './render/gizmo.js';
@@ -23,7 +24,7 @@ const root = document.getElementById('app');
 // Mathematics and document. A new module needs one import above and one entry here.
 const registry = new Registry();
 const examples = [];
-for (const module of [parameters, surfaces]) module.install({ registry, addExamples: (list) => examples.push(...list) });
+for (const module of [parameters, surfaces, linear]) module.install({ registry, addExamples: (list) => examples.push(...list) });
 const doc = new MathDocument(registry);
 const evaluator = new Evaluator(doc);
 const selection = new Selection(doc);
@@ -102,7 +103,7 @@ function open(text) {
 function startExample(example) {
   openExample(parts, example);
   viewport.rig.home();
-  viewport.frame(doc.all().find((object) => registry.get(object.type).valueKind === 'surface').id);
+  viewport.frame();
 }
 
 // Commands.

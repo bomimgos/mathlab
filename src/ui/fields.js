@@ -26,22 +26,25 @@ export function formulaField({ label, prefix, onInput, onDone, onDefine }) {
       if (key === shown) return;
       shown = key;
       input.setAttribute('aria-invalid', String(Boolean(error)));
-      problem.replaceChildren(...(error ? describe(error, value) : []));
-      if (error?.unknownName && onDefine) {
-        problem.append(' ', h('button', { type: 'button', class: 'link', onclick: () => onDefine(error.unknownName) }, `Add parameter ${error.unknownName}`));
-      }
+      problem.replaceChildren(...(error ? describeProblem(error, value, onDefine) : []));
     },
   };
 }
 
-/** Show the message, and the formula with the offending place marked. */
-function describe({ message, position }, source) {
-  if (position === undefined || !source) return [message];
-  const start = Math.max(0, position - 16);
-  const rest = source.slice(position);
-  const bad = /^\w+/.exec(rest)?.[0] ?? rest.slice(0, 1);
-  return [h('code', {}, start > 0 ? '…' : '', source.slice(start, position), h('mark', {}, bad || ' '),
-    source.slice(position + bad.length, position + bad.length + 12)), ` ${message}`];
+/** The message, the formula with the offending place marked, and an offer to define an unknown name. */
+export function describeProblem({ message, position, unknownName }, source, onDefine) {
+  const parts = [message];
+  if (position !== undefined && source) {
+    const start = Math.max(0, position - 16);
+    const rest = source.slice(position);
+    const bad = /^\w+/.exec(rest)?.[0] ?? rest.slice(0, 1);
+    parts.unshift(h('code', {}, start > 0 ? '…' : '', source.slice(start, position), h('mark', {}, bad || ' '),
+      source.slice(position + bad.length, position + bad.length + 12)), ' ');
+  }
+  if (unknownName && onDefine) {
+    parts.push(' ', h('button', { type: 'button', class: 'link', onclick: () => onDefine(unknownName) }, `Add parameter ${unknownName}`));
+  }
+  return parts;
 }
 
 export function numberField({ label, spec, onChange }) {

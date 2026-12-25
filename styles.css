@@ -107,6 +107,12 @@ h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--quiet); }
 .field input[type=color] { width: 44px; height: 26px; padding: 2px; background: var(--ground); border: 1px solid var(--line); border-radius: 5px; }
 input.formula { font-family: var(--mono); font-size: 12.5px; }
 .field input[aria-invalid="true"] { border-color: var(--error); }
+/* Matrix entries: a plain grid of cells. Labels and messages stay available to screen readers. */
+.grid { margin-bottom: 10px; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 6px; }
+.grid .field { margin: 0; }
+.grid .field label { display: block; }
+.grid .field label .math, .grid .problem { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.grid input { text-align: center; }
 .problem { color: var(--error); font-size: 12px; }
 .problem:not(:empty) { padding: 5px 0 2px; overflow-wrap: anywhere; }
 .problem.general { margin: 0; }
@@ -117,6 +123,10 @@ input.formula { font-family: var(--mono); font-size: 12.5px; }
 .readouts dt { grid-column: 1; line-height: 1.25; white-space: nowrap; }
 .readouts dd { margin: 0; grid-column: 2; font-family: var(--mono); font-size: 12.5px; text-align: right; padding-top: 1px; user-select: text; }
 .readouts dd.undefined { color: var(--error); }
+.readouts dd.formula { grid-column: 1 / -1; font: inherit; font-size: 15px; text-align: left; padding: 3px 0 4px; overflow-x: auto; scrollbar-width: thin; }
+math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", math; }
+mtable.vector { border: solid currentColor; border-width: 0 1.5px; border-radius: 9px; padding: 0 4px; }
+mtd { text-align: left; padding: 2px 4px; }
 .readouts dd.note { grid-column: 1 / -1; text-align: left; font: 12px/1.4 var(--sans); color: var(--quiet); padding: 0 0 9px; }
 .actions { display: flex; gap: 8px; padding-top: 12px; }
 .actions button { border: 1px solid var(--line); }
@@ -156,3 +166,4 @@ input.formula { font-family: var(--mono); font-size: 12.5px; }
   input[type=range] { height: 32px; }
 }
 @media (max-width: 420px) { .topbar button { padding-inline: 6px; } }
+mtable.vector mtd { padding: 2px 0; }

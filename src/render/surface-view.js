@@ -1,6 +1,6 @@
-/** Draws a parametric surface. */
+/** Draws any value of kind 'surface', whichever module produced it. Its settings are in surface-props.js. */
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial, Vector2 } from 'three';
-import { refineRayHit, tessellate } from '../../math/surface.js';
+import { refineRayHit, tessellate } from '../math/surface.js';
 
 const LINES = 16; // parameter lines across the domain in each direction
 

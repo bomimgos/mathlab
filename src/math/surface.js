@@ -2,6 +2,7 @@
  * Parametric surfaces r(u, v): sampling for display, the local frame at a point, and exact ray hits.
  */
 import { Program } from './program.js';
+import { surfaceFormulas } from './symbolic.js';
 import { add, cross, dot, isFinite3, length, scale, solve3, sub } from './vec3.js';
 
 const PARALLEL = 1e-9;
@@ -21,7 +22,34 @@ function collapsed(a, b, area, position, width, height) {
   return !(area > PARALLEL * a * b && across > smallest && along > smallest && area < Infinity);
 }
 
-export class ParametricSurface {
+/**
+ * What the rest of the app needs from any surface: a domain, all derivatives at one point, and samples on
+ * a grid. How the numbers come about is up to the subclass.
+ */
+class Surface {
+  /** @param {{u: [number, number], v: [number, number]}} domain */
+  constructor(domain) { this.domain = domain; }
+
+  /** Position and all partial derivatives up to second order at one point, as 3-vectors. */
+  jet(u, v) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
+
+  /** First-order jets on the grid us x vs: result[axis][component][point]. */
+  sample(us, vs) { throw new Error('not implemented'); } // eslint-disable-line no-unused-vars
+
+  /** Derivative formulas from symbolic.js, or null when there are none to show. */
+  formulas() { return null; }
+
+  contains(u, v) {
+    const { u: [u0, u1], v: [v0, v1] } = this.domain;
+    return u >= u0 && u <= u1 && v >= v0 && v <= v1;
+  }
+}
+
+/** Beyond this many characters of source, the derivatives would be too long to read anyway. */
+const FORMULA_LIMIT = 600;
+
+/** A surface given by three formulas in u and v. */
+export class ParametricSurface extends Surface {
   /**
    * @param {object[]} trees syntax trees for x, y, z in terms of u and v
    * @param {{u: [number, number], v: [number, number]}} domain
@@ -29,22 +57,56 @@ export class ParametricSurface {
    * @param {Program} [program] reuse the tape when only numbers changed
    */
   constructor(trees, domain, parameters = {}, program) {
+    super(domain);
     const names = Object.keys(parameters);
+    this.trees = trees;
     this.program = program ?? new Program(trees, ['u', 'v'], names);
     this.values = names.map((name) => parameters[name]);
-    this.domain = domain;
   }
 
-  /** Position and all partial derivatives up to second order at one point, as 3-vectors. */
   jet(u, v) {
     const [x, y, z] = this.program.at([u, v], this.values, 2);
     const vector = (c) => [x[c], y[c], z[c]];
     return { p: vector(0), ru: vector(1), rv: vector(2), ruu: vector(3), ruv: vector(4), rvv: vector(5) };
   }
 
-  contains(u, v) {
-    const { u: [u0, u1], v: [v0, v1] } = this.domain;
-    return u >= u0 && u <= u1 && v >= v0 && v <= v1;
+  sample(us, vs) { return this.program.evaluateGrid(us, vs, this.values, 1); }
+
+  /** Formulas contain parameter names, not their numbers, so they last as long as the program does. */
+  formulas() {
+    if (!formulaCache.has(this.program)) {
+      const readable = this.trees.every((tree) => tree.end - tree.start <= FORMULA_LIMIT);
+      formulaCache.set(this.program, readable ? surfaceFormulas(this.trees) : null);
+    }
+    return formulaCache.get(this.program);
+  }
+}
+
+const formulaCache = new WeakMap();
+
+/**
+ * The image of a surface under a linear map M. Because M is linear, d/du of M r is M r_u, and the same
+ * holds for every derivative: one matrix product turns exact jets into exact jets.
+ */
+export class TransformedSurface extends Surface {
+  /** @param {Surface} source @param {number[][]} matrix rows */
+  constructor(source, matrix) {
+    super(source.domain);
+    this.source = source;
+    this.matrix = matrix;
+  }
+
+  jet(u, v) {
+    return Object.fromEntries(Object.entries(this.source.jet(u, v)).map(([name, x]) => [name, this.matrix.map((row) => dot(row, x))]));
+  }
+
+  sample(us, vs) {
+    const [X, Y, Z] = this.source.sample(us, vs);
+    return this.matrix.map(([a, b, c]) => X.map((x, component) => {
+      const y = Y[component], z = Z[component], out = new Float64Array(x.length);
+      for (let i = 0; i < out.length; i++) out[i] = a * x[i] + b * y[i] + c * z[i];
+      return out;
+    }));
   }
 }
 
@@ -90,7 +152,7 @@ export function tessellate(surface, nu, nv) {
   const vs = interval(surface.domain.v, nv);
   const columns = nu + 1;
   const count = columns * (nv + 1);
-  const [X, Y, Z] = surface.program.evaluateGrid(us, vs, surface.values, 1);
+  const [X, Y, Z] = surface.sample(us, vs);
   const positions = new Float32Array(3 * count);
   const normals = new Float32Array(3 * count);
   const parameters = new Float32Array(2 * count);

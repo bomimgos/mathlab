@@ -1,5 +1,6 @@
 /** The parametric surface as a document object: its properties and how its value is computed. */
 import { ParametricSurface } from '../../math/surface.js';
+import { surfaceAppearance } from '../../render/surface-props.js';
 
 const coordinate = (name, source) => ({
   kind: 'expr', label: name, default: source, locals: ['u', 'v'], group: 'r(u, v)',
@@ -18,10 +19,7 @@ export const surfaceType = {
     uMax: bound('u to', '2'),
     vMin: bound('v from', '-2'),
     vMax: bound('v to', '2'),
-    color: { kind: 'color', label: 'Colour', default: '#5b8def', display: true, group: 'Appearance' },
-    opacity: { kind: 'number', label: 'Opacity', default: 1, min: 0.1, max: 1, step: 0.05, display: true, group: 'Appearance' },
-    lines: { kind: 'bool', label: 'Show u and v lines', default: true, display: true, group: 'Appearance' },
-    resolution: { kind: 'number', label: 'Grid cells per side', default: 128, min: 8, max: 400, step: 8, integer: true, display: true, group: 'Appearance' },
+    ...surfaceAppearance('#5b8def'),
   },
 
   compute({ x, y, z, uMin, uMax, vMin, vMax, parameters }, previous) {
@@ -35,6 +33,20 @@ export const surfaceType = {
       && Object.keys(before.parameters).join() === Object.keys(parameters).join();
     return new ParametricSurface([x, y, z], { u: [uMin, uMax], v: [vMin, vMax] }, parameters,
       reusable ? previous.value.program : undefined);
+  },
+
+  readoutTitle: 'Derivatives',
+  readouts(surface) {
+    const formulas = surface.formulas();
+    if (!formulas) return [];
+    return [
+      { label: 'r_u', formula: formulas.ru, note: 'Velocity along the surface as u increases' },
+      { label: 'r_v', formula: formulas.rv, note: 'Velocity along the surface as v increases' },
+      { label: 'r_u × r_v', formula: formulas.normal, note: 'Perpendicular to both. Its length is the area stretch' },
+      { label: 'E', formula: formulas.E, note: 'r_u · r_u' },
+      { label: 'F', formula: formulas.F, note: 'r_u · r_v, zero where the u and v lines cross at right angles' },
+      { label: 'G', formula: formulas.G, note: 'r_v · r_v' },
+    ];
   },
 };
 

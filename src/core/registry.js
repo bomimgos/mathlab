@@ -15,19 +15,22 @@
  *   Pure. Throws an Error with a readable message when the mathematics has no answer.
  * @property {(context: object) => object} [createView]  see render/scene-sync.js
  * @property {(value: any) => Readout[]} [readouts]
+ * @property {string} [readoutTitle]
  *
  * @typedef {object} PropertySpec
  * @property {'expr'|'number'|'bool'|'enum'|'color'|'ref'} kind
  * @property {string} label
  * @property {any} default
  * @property {string} [group]     inspector section
+ * @property {number} [columns]   lay this property's group out as a grid without labels, for matrices
  * @property {boolean} [display]  affects drawing only, so changing it never recomputes anything
  * @property {string[]} [locals]  expr: variables of the formula. Without locals it must be one number.
  * @property {string} [accepts]   ref: the value kind it needs
  * @property {number} [min] @property {number} [max] @property {number} [step] @property {boolean} [integer]
  * @property {[string, string][]} [options]  enum: [value, label] pairs
  *
- * @typedef {{label: string, value: number | number[] | string | null, note?: string}} Readout
+ * @typedef {{label: string, value?: number | number[] | string | null, formula?: object | object[],
+ *   note?: string}} Readout  a value of null means undefined; formula is from math/symbolic.js
  */
 
 /** Names that formulas use for their own variables, so no object may take them. */
