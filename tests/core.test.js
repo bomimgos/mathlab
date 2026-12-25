@@ -16,6 +16,10 @@ import { gradientType, levelType, scalarFieldType, vectorFieldType } from '../sr
 import { flowType } from '../src/modules/fields/flow-type.js';
 import { fluxType } from '../src/modules/fields/flux-type.js';
 import { probeType } from '../src/modules/fields/probe-type.js';
+import { examples as graphExamples } from '../src/modules/graphs/examples.js';
+import { familyType, layoutType, listType } from '../src/modules/graphs/graph-types.js';
+import { runType } from '../src/modules/graphs/run-type.js';
+import { cutType, hullType, netType, solidType } from '../src/modules/graphs/solid-types.js';
 import { examples as linearExamples } from '../src/modules/linear/examples.js';
 import { matrixType } from '../src/modules/linear/matrix-type.js';
 import { transformedType } from '../src/modules/linear/transformed-type.js';
@@ -30,7 +34,8 @@ function workspace() {
   const counts = {};
   for (const type of [parameter, surfaceType, tangentPlaneType, matrixType, transformedType,
     scalarFieldType, vectorFieldType, gradientType, levelType, flowType, fluxType, probeType,
-    mapType, pointType, geodesicType]) {
+    mapType, pointType, geodesicType,
+    familyType, listType, layoutType, runType, solidType, hullType, cutType, netType]) {
     registry.register({ ...type, compute(...args) { counts[type.type] = (counts[type.type] ?? 0) + 1; return type.compute(...args); } });
   }
   const document = new MathDocument(registry);
@@ -220,7 +225,7 @@ test('opening a file that reuses an id for another type of object starts clean',
 test('every example opens without errors, and undo removes it', () => {
   const w = workspace();
   const selection = new Selection(w.document);
-  for (const example of [...surfaceExamples, ...linearExamples, ...fieldExamples, ...curvatureExamples]) {
+  for (const example of [...surfaceExamples, ...linearExamples, ...fieldExamples, ...curvatureExamples, ...graphExamples]) {
     openExample({ document: w.document, selection }, example);
     for (const { id, name, type } of w.document.all()) {
       assert.equal(w.error(id), null, `${example.title}: ${name}`);
@@ -309,4 +314,39 @@ test('curvature works on a surface from any module, and each example shows what 
   const image = add('linear.transformedSurface', 'i', { surface: id('Sphere'), matrix: add('linear.matrix', 'm', { m13: '1', m22: '2' }) });
   const map = add('curvature.map', 'map', { surface: image });
   close(w.value(map).sums.total.value, 4 * Math.PI, 1e-5);
+});
+
+test('graphs and polyhedra meet through one value kind, and examples show what they claim', () => {
+  const w = workspace();
+  const selection = new Selection(w.document);
+  const open = (title) => {
+    openExample({ document: w.document, selection }, graphExamples.find((example) => example.title.startsWith(title)));
+    return (name) => w.document.all().find((object) => object.name === name).id;
+  };
+  let id = open('Euler');
+  assert.equal(w.document.get(id('Dodecahedron')).visible, false);
+  assert.equal(netType.readouts(w.value(id('Paper model'))).at(-1).value, 2);
+  id = open('Missing');
+  for (const n of ['3', '7.4', '12']) {
+    w.set(id('n'), { value: n });
+    assert.equal(solidType.readouts(w.value(id('Antiprism'))).find(({ label }) => label === 'missing').value, '720°');
+  }
+  id = open('A random graph');
+  const largest = (p) => { w.set(id('p'), { value: p }); return familyType.readouts(w.value(id('Random graph'))).find(({ label }) => label === 'pieces').value; };
+  assert.ok(largest('0.005') > 60 && largest('0.05') < 8);
+
+  // An algorithm runs on the edges of a polyhedron. Moving its progress slider does not run it again.
+  id = open('Shortest path');
+  const run = id('Shortest path'), before = w.value(run).steps;
+  w.set(id('t'), { value: '0.3' });
+  assert.equal(w.value(run).steps, before);
+  assert.equal(w.value(run).shown.length, 18);
+  w.set(run, { goal: '99' });
+  assert.match(w.evaluator.result(run).error.message, /no vertex “99”/);
+
+  const add = (type, name, props) => w.document.transact('Add', (edit) => edit.add({ type, name, props }));
+  const list = add('graphs.list', 'list', { edges: 'a-b, b-' });
+  assert.deepEqual([w.evaluator.result(list).error.prop, w.evaluator.result(list).error.position], ['edges', 5]);
+  w.set(list, { edges: 'a-b, b-c' });
+  assert.match(w.evaluator.result(add('graphs.cut', 'cut', { source: list })).error.message, /without faces/);
 });

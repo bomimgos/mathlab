@@ -27,11 +27,11 @@ export function openExample({ document, selection }, example) {
     for (const [name, [value, min, max]] of Object.entries(example.parameters)) {
       edit.add({ type: 'parameters.number', name, props: { value, min, max } });
     }
-    for (const { key, type, name, props } of example.objects) {
+    for (const { key, type, name, props, visible } of example.objects) {
       const specs = document.registry.get(type).props;
       const resolved = Object.fromEntries(Object.entries(props)
         .map(([prop, given]) => [prop, specs[prop].kind === 'ref' ? ids.get(given.slice(1)) : given]));
-      const id = edit.add({ type, name, props: resolved });
+      const id = edit.add({ type, name, visible, props: resolved });
       if (key) ids.set(key, id);
     }
   });

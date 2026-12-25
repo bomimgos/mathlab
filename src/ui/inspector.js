@@ -27,6 +27,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
           label, prefix: spec.locals ? `${label}(${spec.locals.join(', ')}) =` : label,
           onInput: (text) => set(prop, text, true), onDone: done, onDefine: defineParameter,
         });
+        case 'text': return formulaField({ label, plain: true, onInput: (text) => set(prop, text, true), onDone: done });
         case 'number': return numberField({ label, spec, onChange: (value) => set(prop, value) });
         case 'bool': return toggleField({ label, onChange: (value) => set(prop, value) });
         case 'color': return colorField({ label, onInput: (value) => set(prop, value, true), onDone: done });
@@ -80,9 +81,11 @@ export function createInspector({ document: doc, evaluator, selection, definePar
         const current = doc.get(id);
         const { value, error } = evaluator.result(id);
         if (nameInput !== document.activeElement) nameInput.value = current.name;
+        const used = definition.uses?.(current.props) ?? {};
+        for (const { prop, element: field } of fields) field.hidden = used[prop] === false;
         for (const { prop, update } of fields) update(current.props[prop], error?.prop === prop ? error : null);
         // A matrix entry is too narrow for a message, so its errors are shown at the top too.
-        const attached = fields.find(({ prop, spec }) => error?.prop === prop && spec.kind === 'expr');
+        const attached = fields.find(({ prop, spec }) => error?.prop === prop && (spec.kind === 'expr' || spec.kind === 'text'));
         const general = error && (!attached || attached.spec.columns);
         problem.replaceChildren(...(general ? describeProblem(error, attached ? current.props[error.prop] : '', defineParameter) : []));
         if (!definition.readouts) return;

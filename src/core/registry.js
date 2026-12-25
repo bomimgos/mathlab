@@ -14,17 +14,20 @@
  * @property {(inputs: object, previous: {inputs: object, value: any} | null) => any} compute
  *   Pure. Throws an Error with a readable message when the mathematics has no answer.
  * @property {(context: object) => object} [createView]  see render/scene-sync.js
+ * @property {(props: object) => Record<string, boolean>} [uses]  properties marked false have no effect at
+ *   the moment, and the inspector hides them
  * @property {(value: any) => Readout[]} [readouts]
  * @property {string} [readoutTitle]
  *
  * @typedef {object} PropertySpec
- * @property {'expr'|'number'|'bool'|'enum'|'color'|'ref'} kind
+ * @property {'expr'|'text'|'number'|'bool'|'enum'|'color'|'ref'} kind
  * @property {string} label
  * @property {any} default
  * @property {string} [group]     inspector section
  * @property {number} [columns]   lay this property's group out as a grid without labels, for matrices
  * @property {boolean} [display]  affects drawing only, so changing it never recomputes anything
  * @property {string[]} [locals]  expr: variables of the formula. Without locals it must be one number.
+ *   A 'text' reaches compute as it was typed.
  * @property {string} [accepts]   ref: the value kind it needs
  * @property {number} [min] @property {number} [max] @property {number} [step] @property {boolean} [integer]
  * @property {[string, string][]} [options]  enum: [value, label] pairs
@@ -39,6 +42,10 @@ export const RESERVED_NAMES = Object.freeze(['u', 'v', 'w', 'x', 'y', 'z', 't'])
 /** Each kind returns the value to store, or throws. Used for edits and for files alike. */
 const CHECKS = {
   expr(value) {
+    if (typeof value !== 'string') throw new Error('must be text');
+    return value;
+  },
+  text(value) {
     if (typeof value !== 'string') throw new Error('must be text');
     return value;
   },
