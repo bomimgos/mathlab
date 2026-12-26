@@ -5,7 +5,7 @@ import { add, cross, length, scale } from '../../math/vec3.js';
 import { grab, onSurface } from '../../render/handles.js';
 import { Arrow, Dot } from '../../render/shapes.js';
 
-const VECTORS = [['ru', 'r_u', '#ff8f7a'], ['rv', 'r_v', '#8fd694'], ['n', 'n', '#9cc3ff']];
+const VECTORS = [['ru', 'r_u', '#ff8f7a'], ['rv', 'r_v', '#6cdf79'], ['n', 'n', '#9cc3ff']];
 
 export function createTangentPlaneView({ id, labels, pick }) {
   const corners = new BufferAttribute(new Float32Array(12), 3);

@@ -34,7 +34,7 @@ export function createRunView({ id, labels }) {
       ...(algorithm === 'spanning' ? [] : shown).map((step) => ({ point: points[step.vertex], color: algorithm === 'colouring' ? hue(step.label - 1) : step === last ? NEW : DONE, pixels: algorithm === 'colouring' ? 9 : 6.5 })),
       ...(algorithm === 'spanning' ? [] : points.flatMap((point, i) => (reached.has(i) ? [] : [{ point, color: WAITING, pixels: 5 }]))),
     ], group);
-    ends.set(searching ? [{ point: points[from], color: '#5fd3a5', pixels: 9 }, ...(to === null ? [] : [{ point: points[to], color: PATH, pixels: 9 }])] : [], group);
+    ends.set(searching ? [{ point: points[from], color: '#04da9e', pixels: 9 }, ...(to === null ? [] : [{ point: points[to], color: PATH, pixels: 9 }])] : [], group);
   }
 
   return {
@@ -47,7 +47,7 @@ export function createRunView({ id, labels }) {
       const { source: { points }, shown, algorithm, from, to } = value;
       if (!visible) return;
       if (value.searching) {
-        labels.set(`${id}:0`, { point: points[from], text: 'start', color: '#5fd3a5', className: 'legend', offset: [0, 22] });
+        labels.set(`${id}:0`, { point: points[from], text: 'start', color: '#04da9e', className: 'legend', offset: [0, 22] });
         named = 1;
         if (to !== null) { labels.set(`${id}:1`, { point: points[to], text: 'goal', color: '#ff9b80', className: 'legend', offset: [0, 22] }); named = 2; }
       }

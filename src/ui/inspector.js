@@ -1,6 +1,9 @@
 /**
  * The property editor. It is generated from the type's schema, so a new kind of object gets a complete
  * editor without any interface code of its own.
+ *
+ * It has two parts: `element` holds what can be changed, and `readings` what can only be read. They go to opposite
+ * sides of the window, so that neither list pushes the other out of sight.
  */
 import { renameObject } from '../core/naming.js';
 import { formatValue, h, mathText } from './dom.js';
@@ -9,6 +12,7 @@ import { choiceField, colorField, describeProblem, formulaField, numberField, to
 
 export function createInspector({ document: doc, evaluator, selection, defineParameter, commands, report }) {
   const element = h('div', { class: 'inspector-body' });
+  const readings = h('div', { class: 'readings' });
   let editor = null;
 
   const attempt = (action) => { try { action(); } catch (error) { report(error.message); editor?.update(); } };
@@ -27,7 +31,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
           label, prefix: spec.locals ? `${label}(${spec.locals.join(', ')}) =` : label,
           onInput: (text) => set(prop, text, true), onDone: done, onDefine: defineParameter,
         });
-        case 'text': return formulaField({ label, plain: true, onInput: (text) => set(prop, text, true), onDone: done });
+        case 'text': return formulaField({ label, onInput: (text) => set(prop, text, true), onDone: done });
         case 'number': return numberField({ label, spec, onChange: (value) => set(prop, value) });
         case 'bool': return toggleField({ label, onChange: (value) => set(prop, value) });
         case 'color': return colorField({ label, onInput: (value) => set(prop, value, true), onDone: done });
@@ -50,8 +54,9 @@ export function createInspector({ document: doc, evaluator, selection, definePar
     const fields = Object.entries(definition.props).map(([prop, spec]) => ({ prop, spec, ...makeField(prop, spec) }));
     const groups = Map.groupBy(fields, ({ spec }) => spec.group ?? '');
     const measures = h('dl', { class: 'readouts' });
-    const measureSection = h('section', {}, h('h3', {}, definition.readoutTitle ?? 'Measurements'), measures);
-    let rows = [];
+        let rows = [];
+    readings.replaceChildren(...(definition.readouts ? [h('h3', {}, definition.readoutTitle ?? 'Measurements'), measures] : []));
+    readings.scrollTop = 0;
 
     function section(title, members) {
       const { columns } = members[0].spec;
@@ -61,7 +66,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
     }
 
     function readoutRow() {
-      const row = { term: h('dt', { class: 'math' }), value: h('dd'), formula: h('dd', { class: 'formula' }), note: h('dd', { class: 'note' }) };
+      const row = { term: h('dt'), value: h('dd'), formula: h('dd', { class: 'formula' }), note: h('dd', { class: 'note' }) };
       row.elements = [row.term, row.value, row.formula, row.note];
       return row;
     }
@@ -69,7 +74,6 @@ export function createInspector({ document: doc, evaluator, selection, definePar
     element.replaceChildren(
       h('header', {}, h('span', { class: 'kind' }, definition.title), nameInput), problem,
       ...[...groups].map(([title, members]) => section(title, members)),
-      ...(definition.readouts ? [measureSection] : []),
       h('div', { class: 'actions' },
         h('button', { type: 'button', onclick: () => commands.run('object.duplicate') }, 'Duplicate'),
         h('button', { type: 'button', onclick: () => commands.run('object.delete') }, 'Delete')),
@@ -88,10 +92,11 @@ export function createInspector({ document: doc, evaluator, selection, definePar
         const attached = fields.find(({ prop, spec }) => error?.prop === prop && (spec.kind === 'expr' || spec.kind === 'text'));
         const general = error && (!attached || attached.spec.columns);
         problem.replaceChildren(...(general ? describeProblem(error, attached ? current.props[error.prop] : '', defineParameter) : []));
+        readings.hidden = !definition.readouts;
         if (!definition.readouts) return;
 
         const readouts = value === null ? [] : definition.readouts(value);
-        measureSection.hidden = !readouts.length;
+        readings.hidden = !readouts.length;
         if (rows.length !== readouts.length) {
           rows = readouts.map(readoutRow);
           measures.replaceChildren(...rows.flatMap((row) => row.elements));
@@ -115,6 +120,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
   function show(id) {
     if (id === null) {
       editor = null;
+      readings.replaceChildren();
       element.replaceChildren(h('p', { class: 'empty' }, 'Select an object to edit it.'));
       return;
     }
@@ -125,5 +131,5 @@ export function createInspector({ document: doc, evaluator, selection, definePar
   selection.on('change', show);
   evaluator.on('evaluated', () => { if (editor && doc.has(editor.id)) editor.update(); });
   show(selection.id);
-  return element;
+  return { element, readings };
 }

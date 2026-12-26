@@ -34,6 +34,7 @@ Any static file server works as well. Opening `index.html` directly does not, be
 - Add a slice to see what a four-dimensional shape looks like as it passes through our space.
 - Add a surface in 4D, given by four formulas. Its colour is the coordinate that the shadow hides.
 - Add a transformed surface to see what a matrix does to any surface.
+- The left side lists the objects and what can be read off from the selected one. The right side holds everything that can be changed.
 - Drag to orbit, Shift-drag or right-drag to pan, scroll to zoom at the pointer.
 - Ctrl K (⌘K on a Mac) searches every command.
 
@@ -62,3 +63,5 @@ The inspector, undo, saving, the Add menu and command search need no further wor
 ## Third-party code
 
 `vendor/three` holds an unmodified copy of Three.js 0.187.0 (MIT licence).
+
+`vendor/inter` holds the Inter 4.1 typeface (SIL Open Font License), reduced to Latin, Greek and Cyrillic letters and mathematical symbols.

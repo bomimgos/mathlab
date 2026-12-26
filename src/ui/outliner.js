@@ -43,7 +43,7 @@ export function createOutliner({ document: doc, evaluator, selection, definePara
   function parameterRow(id, select) {
     const setValue = (value) => doc.transact(`Change ${doc.get(id).name}`, (edit) => edit.setProps(id, { value }), { merge: `${id}.value` });
     const done = () => doc.closeMerge();
-    const name = h('button', { type: 'button', class: 'pick math' });
+    const name = h('button', { type: 'button', class: 'pick' });
     name.addEventListener('click', select);
     const field = formulaField({ label: 'Value', prefix: '=', onInput: setValue, onDone: done, onDefine: defineParameter });
     const slider = h('input', {

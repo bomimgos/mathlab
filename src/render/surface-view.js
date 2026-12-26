@@ -41,7 +41,7 @@ const fragmentShader = /* glsl */ `
     vec3 view = normalize(toCamera);
     vec3 normal = normalize(surfaceNormal) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 grey = vec3(dot(color, vec3(0.2126, 0.7152, 0.0722)));
-    vec3 base = gl_FrontFacing ? color : mix(color, grey, 0.6) * 0.8;
+    vec3 base = gl_FrontFacing ? color : mix(color, grey, 0.35) * 0.8;
 
     base = mix(base, painted, usePaint); // the same on both sides, because it shows data
 

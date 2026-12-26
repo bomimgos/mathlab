@@ -19,8 +19,8 @@ export const mapType = {
   readoutTitle: 'What it adds up to',
   readouts({ sums: { chi, area, total, edge, corners, tips, seams, closed } }) {
     const parts = [total, edge, corners, tips, seams];
-    const rows = [row('∬ K dA', total, 'Total Gaussian curvature')];
-    if (!closed && edge.value !== 0) rows.push(row('∮ k_g ds', edge, 'Turning along the edge, as felt within the surface'));
+    const rows = [row('∫∫ K dA', total, 'Total Gaussian curvature')];
+    if (!closed && edge.value !== 0) rows.push(row('∫ k_g ds', edge, 'Turning along the edge, as felt within the surface'));
     if (corners.value !== 0) rows.push(row('corners', corners, 'Turning at the corners of the edge: π minus the angle inside'));
     if (tips.value !== 0) rows.push(row('tips', tips, 'Curvature concentrated in a point: 2π minus the angle around it'));
     if (Math.abs(seams.value) > 1e-6) rows.push(row('seam', seams, 'Turning along a crease where two sides of the domain meet'));

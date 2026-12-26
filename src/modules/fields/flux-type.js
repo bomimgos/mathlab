@@ -26,18 +26,18 @@ export const fluxType = {
   readouts({ oneSided, closed, area, flux, curl, circulation, volume, div }) {
     const areaRow = row('area', area, 'Area of the surface', 'The surface is undefined in places');
     if (oneSided) return [{ label: 'flux', value: null, note: 'This surface has only one side, so “through” has no direction and flux has no meaning' }, areaRow];
-    const rows = [row('∬ F · n dS', flux, 'Flux: flow along n, minus flow against it', 'F or the surface is undefined in places')];
+    const rows = [row('∫∫ F · n dS', flux, 'Flux: flow along n, minus flow against it', 'F or the surface is undefined in places')];
     if (closed) {
       rows.push(
-        row('∭ div F dV', div, matches(flux, div)
+        row('∫∫∫ div F dV', div, matches(flux, div)
           ? 'The same as the flux: whatever flows out is produced inside'
           : 'Differs from the flux, so F must be undefined somewhere inside. The divergence theorem needs F at every point there', 'F is undefined in places inside'),
         row('volume', { ...volume, value: volume.value && Math.abs(volume.value) }, 'Volume inside', ''),
       );
     } else {
       rows.push(
-        row('∬ curl F · n dS', curl, 'Flux of the curl: all the small spins added up', 'The derivatives of F are undefined in places'),
-        row('∮ F · dr', circulation, matches(curl, circulation)
+        row('∫∫ curl F · n dS', curl, 'Flux of the curl: all the small spins added up', 'The derivatives of F are undefined in places'),
+        row('∫ F · dr', circulation, matches(curl, circulation)
           ? 'Circulation around the edge. The same number: spins inside cancel against their neighbours'
           : 'Differs from the flux of the curl, so F must be undefined somewhere on the surface', 'F is undefined in places on the edge'),
       );

@@ -1,6 +1,6 @@
 /** Example documents, in the format described in modules/surfaces/examples.js. */
 const SURFACE = 'surfaces.parametric';
-const GREY = '#6f7f95';
+const GREY = '#677fa0';
 const TURN = { uMin: '0', uMax: '2pi' };
 const sphere = (radius) => ({ x: `${radius}*cos(v)*cos(u)`, y: `${radius}*cos(v)*sin(u)`, z: `${radius}*sin(v)`, ...TURN, vMin: '-pi/2', vMax: 'pi/2', color: GREY });
 
@@ -28,7 +28,7 @@ export const examples = [
     about: 'Turn the yellow cut with s. Its curvature swings between k1 and k2, which it reaches at right angles to each other.',
     parameters: { s: ['0.6', 0, 3.1416] },
     objects: [
-      { key: 's', type: SURFACE, name: 'Saddle', props: { x: 'u', y: 'v', z: '0.35u^2 - 0.2v^2', color: '#5aa3c9' } },
+      { key: 's', type: SURFACE, name: 'Saddle', props: { x: 'u', y: 'v', z: '0.35u^2 - 0.2v^2', color: '#12a6e0' } },
       { type: 'curvature.point', name: 'Curvature at a point', props: { surface: '@s', u: '0', v: '0', angle: 's' } },
     ],
   },
@@ -46,7 +46,7 @@ export const examples = [
     about: 'The curves leave one point close together and never turn, yet the hill makes them cross behind it. Gravity bends light in a similar way.',
     parameters: { h: ['1.6', 0, 3] },
     objects: [
-      { key: 's', type: SURFACE, name: 'Hill', props: { x: 'u', y: 'v', z: 'h*exp(-(u^2 + v^2))', uMin: '-4', uMax: '4', vMin: '-3', vMax: '3', color: '#4fb39a' } },
+      { key: 's', type: SURFACE, name: 'Hill', props: { x: 'u', y: 'v', z: 'h*exp(-(u^2 + v^2))', uMin: '-4', uMax: '4', vMin: '-3', vMax: '3', color: '#02b999' } },
       { type: 'curvature.geodesic', name: 'Geodesics', props: { surface: '@s', u: '-3.9', v: '0', angle: '0', spread: '0.7', count: 25, distance: '9' } },
     ],
   },

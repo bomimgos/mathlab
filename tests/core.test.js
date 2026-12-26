@@ -306,7 +306,7 @@ test('curvature works on a surface from any module, and each example shows what 
   id = open('Where a cone');
   for (const h of ['0', '1.5', '4']) {
     w.set(id('h'), { value: h });
-    close(row('∬ K dA').value, 0, 1e-9);
+    close(row('∫∫ K dA').value, 0, 1e-9);
     close(row('sum').value, 2 * Math.PI, 1e-6);
     close(row('tips')?.value ?? 0, 2 * Math.PI * (1 - 2 / Math.hypot(2, Number(h))), 1e-6);
   }

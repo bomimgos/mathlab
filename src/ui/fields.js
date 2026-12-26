@@ -3,10 +3,10 @@ import { h, mathText } from './dom.js';
 
 /**
  * A formula field. Every keystroke is applied at once, valid or not, because the document stores text and
- * reports errors by itself. `plain` is for text that is not a formula, such as a list of edges.
+ * reports errors by itself. Text that is not a formula, such as a list of edges, is edited the same way.
  * All typing until the field loses focus is one undo step.
  */
-export function formulaField({ label, prefix, plain = false, onInput, onDone, onDefine }) {
+export function formulaField({ label, prefix, onInput, onDone, onDefine }) {
   const input = h('input', {
     type: 'text', class: 'formula', 'aria-label': label, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off',
     oninput: () => onInput(input.value),
@@ -14,7 +14,7 @@ export function formulaField({ label, prefix, plain = false, onInput, onDone, on
     onkeydown: (event) => { if (event.key === 'Enter') input.blur(); },
   });
   const problem = h('div', { class: 'problem', role: 'status' });
-  const element = h('div', { class: 'field formula-field' }, h('label', {}, h('span', { class: plain ? '' : 'math' }, mathText(prefix ?? label)), input), problem);
+  const element = h('div', { class: 'field formula-field' }, h('label', {}, h('span', {}, mathText(prefix ?? label)), input), problem);
   let shown;
 
   return {

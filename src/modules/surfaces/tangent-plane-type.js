@@ -11,7 +11,7 @@ export const tangentPlaneType = {
     u: { kind: 'expr', label: 'u', default: '0', group: 'Point of contact' },
     v: { kind: 'expr', label: 'v', default: '0', group: 'Point of contact' },
     size: { kind: 'number', label: 'Plane size', default: 1.6, min: 0.01, max: 1000, step: 0.1, display: true, group: 'Appearance' },
-    color: { kind: 'color', label: 'Colour', default: '#f2b84b', display: true, group: 'Appearance' },
+    color: { kind: 'color', label: 'Colour', default: '#fbb509', display: true, group: 'Appearance' },
     vectors: { kind: 'bool', label: 'Show r_u, r_v and n', default: true, display: true, group: 'Appearance' },
   },
 

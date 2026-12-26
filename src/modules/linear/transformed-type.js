@@ -12,7 +12,7 @@ export const transformedType = {
   props: {
     surface: { kind: 'ref', label: 'Surface', accepts: 'surface', default: null, group: 'Map' },
     matrix: { kind: 'ref', label: 'Matrix', accepts: 'linearMap', default: null, group: 'Map' },
-    ...surfaceAppearance('#d9705f'),
+    ...surfaceAppearance('#f6533e'),
   },
   compute: ({ surface, matrix }) => new TransformedSurface(surface, matrix.matrix),
 };

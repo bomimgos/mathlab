@@ -1,7 +1,7 @@
 /** Adding objects: single ones with sensible starting values, and whole examples. */
 import { nextSymbol, uniqueName } from './naming.js';
 
-const COLORS = ['#5b8def', '#d9705f', '#4fb39a', '#d6904a', '#b07ad9', '#5aa3c9', '#c96a94'];
+const COLORS = ['#518bfe', '#f6533e', '#02b999', '#e58803', '#bd65f9', '#12a6e0', '#e14f97'];
 
 /** Add one object of a type as an undo step. Returns its id. */
 export function insertObject({ document, evaluator, selection }, type, { name, props = {} } = {}) {

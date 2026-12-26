@@ -19,7 +19,7 @@ export const surfaceType = {
     uMax: bound('u to', '2'),
     vMin: bound('v from', '-2'),
     vMax: bound('v to', '2'),
-    ...surfaceAppearance('#5b8def'),
+    ...surfaceAppearance('#518bfe'),
   },
 
   compute({ x, y, z, uMin, uMax, vMin, vMax, parameters }, previous) {

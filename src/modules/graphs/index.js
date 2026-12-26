@@ -28,7 +28,7 @@ function startRun(context) {
   return { source, start: complex.names[0], goal: complex.names[steps.indexOf(Math.max(...steps))] };
 }
 
-const CUT = [new Color('#6a9fe0'), new Color('#f0a050')]; // what is left of an old face, and a new one
+const CUT = [new Color('#4b9eff'), new Color('#ff9810')]; // what is left of an old face, and a new one
 
 export function install({ registry, addExamples }) {
   for (const type of [familyType, listType]) registry.register({ ...type, createView: createGraphView });

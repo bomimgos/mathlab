@@ -15,7 +15,7 @@ export const probeType = {
     time: { kind: 'expr', label: 'Time', default: '0.4', group: 'Follow the drop for' },
     size: { kind: 'number', label: 'Drop radius', default: 0.35, min: 0.001, max: 100, step: 0.05, display: true, group: 'Appearance' },
     vectors: { kind: 'bool', label: 'Show F and curl F', default: true, display: true, group: 'Appearance' },
-    color: { kind: 'color', label: 'Colour', default: '#6cc0d8', display: true, group: 'Appearance' },
+    color: { kind: 'color', label: 'Colour', default: '#20c6ea', display: true, group: 'Appearance' },
   },
 
   compute({ field, x, y, z, time }) {

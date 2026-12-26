@@ -5,9 +5,9 @@ const matrix = (rows, more = {}) => ({
 });
 const sphere = {
   key: 's', type: 'surfaces.parametric', name: 'Unit sphere',
-  props: { x: 'cos(v)*cos(u)', y: 'cos(v)*sin(u)', z: 'sin(v)', uMin: '0', uMax: '2pi', vMin: '-pi/2', vMax: 'pi/2', color: '#6f7f95', opacity: 0.25 },
+  props: { x: 'cos(v)*cos(u)', y: 'cos(v)*sin(u)', z: 'sin(v)', uMin: '0', uMax: '2pi', vMin: '-pi/2', vMax: 'pi/2', color: '#677fa0', opacity: 0.25 },
 };
-const image = { key: 'i', type: 'linear.transformedSurface', name: 'Image of the sphere', props: { surface: '@s', matrix: '@m', color: '#4fb39a' } };
+const image = { key: 'i', type: 'linear.transformedSurface', name: 'Image of the sphere', props: { surface: '@s', matrix: '@m', color: '#02b999' } };
 
 export const examples = [
   {

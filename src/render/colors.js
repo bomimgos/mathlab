@@ -14,9 +14,9 @@ function scale(stops) {
 const place = (t) => 3 * Math.round(Math.max(0, Math.min(1, t)) * STEPS);
 
 /** Dark to bright, so that order can be read from lightness alone, without telling hues apart. */
-const STRENGTH = scale(['#4a5fae', '#2f94b4', '#46b98a', '#b5cf52', '#ffe27a']);
+const STRENGTH = scale(['#3f55d1', '#0495ba', '#00be85', '#b3d107', '#ffe27a']);
 /** Two hues that meet in grey: the hue is the sign, the saturation is the size. */
-const SIGNED = scale(['#3f8cff', '#7d9cc4', '#8d9197', '#cf9468', '#ff8a3d']);
+const SIGNED = scale(['#3f8cff', '#6d9cd8', '#8d9197', '#e38a41', '#ff8a3d']);
 
 /** @param {number} t from 0 (weak) to 1 (strong) */
 export const strengthColor = (t) => [...STRENGTH.subarray(place(t), place(t) + 3)];
@@ -42,5 +42,5 @@ export function percentile(values, share) {
 }
 
 /** Colours for things that only need to look different. */
-const HUES = ['#6aa9ff', '#ffb454', '#5fd3a5', '#e98bd0', '#f0787a', '#b9a3ff', '#d9e06b', '#6fd6e8', '#c99a6b', '#9aa7b8'];
+const HUES = ['#6aa9ff', '#ffb454', '#04da9e', '#ff74de', '#fe6b71', '#b9a3ff', '#dbe20b', '#08dcf7', '#da9345', '#9aa7b8'];
 export const hue = (i) => HUES[i % HUES.length];

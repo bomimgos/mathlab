@@ -8,7 +8,7 @@ export const examples = [
     parameters: { d: ['0.6', -3, 3], q: ['1', -2, 2] },
     objects: [
       { key: 'f', type: 'fields.vector', name: 'Point charge', props: { P: inverseSquare('x'), Q: inverseSquare('y'), R: inverseSquare('z'), reach: 3, nx: 7, ny: 7, nz: 3 } },
-      { key: 's', type: 'surfaces.parametric', name: 'Sphere', props: { x: 'd + 1.2cos(v)*cos(u)', y: '1.2cos(v)*sin(u)', z: '1.2sin(v)', uMin: '0', uMax: '2pi', vMin: '-pi/2', vMax: 'pi/2', color: '#6f7f95' } },
+      { key: 's', type: 'surfaces.parametric', name: 'Sphere', props: { x: 'd + 1.2cos(v)*cos(u)', y: '1.2cos(v)*sin(u)', z: '1.2sin(v)', uMin: '0', uMax: '2pi', vMin: '-pi/2', vMax: 'pi/2', color: '#677fa0' } },
       { type: 'fields.flux', name: 'Flux', props: { field: '@f', surface: '@s', arrows: 10, opacity: 0.85 } },
     ],
   },
@@ -18,7 +18,7 @@ export const examples = [
     parameters: { h: ['1.5', -2, 2.5] },
     objects: [
       { key: 'f', type: 'fields.vector', name: 'Swirl', props: { P: '-y + z*x', Q: 'x + z', R: 'x*y/2', nx: 7, ny: 7, nz: 1 } },
-      { key: 's', type: 'surfaces.parametric', name: 'Dome', props: { x: '1.5u*cos(v)', y: '1.5u*sin(v)', z: 'h*(1 - u^2)', uMin: '0', uMax: '1', vMin: '0', vMax: '2pi', color: '#6f7f95' } },
+      { key: 's', type: 'surfaces.parametric', name: 'Dome', props: { x: '1.5u*cos(v)', y: '1.5u*sin(v)', z: 'h*(1 - u^2)', uMin: '0', uMax: '1', vMin: '0', vMax: '2pi', color: '#677fa0' } },
       { type: 'fields.flux', name: 'Flux', props: { field: '@f', surface: '@s', arrows: 9 } },
     ],
   },

@@ -53,7 +53,8 @@ shell = createShell({
   gizmo: gizmoHolder,
 });
 
-// 3D view.
+// 3D view. The numbers along the axes are painted once, so their typeface has to be there first.
+await document.fonts.load('12px Inter').catch(() => {});
 let viewport;
 try {
   viewport = new Viewport(shell.viewport, mathText);

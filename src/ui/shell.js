@@ -43,8 +43,8 @@ export function createShell({ root, commands, outliner, inspector, gizmo, palett
     h('nav', { 'aria-label': 'Menus' }, menu('File', 'File'), menu('Add', 'Add'), menu('Examples', 'Example'), menu('View', 'View')),
     h('div', { class: 'tools' }, button('edit.undo', 'Undo'), button('edit.redo', 'Redo'),
       button('app.commands', 'Search', { class: 'search' })));
-  const left = h('aside', { class: 'panel left', 'aria-label': 'Objects' }, outliner);
-  const right = h('aside', { class: 'panel right', 'aria-label': 'Properties' }, inspector);
+  const left = h('aside', { class: 'panel left', 'aria-label': 'Objects and measurements' }, outliner, inspector.readings);
+  const right = h('aside', { class: 'panel right', 'aria-label': 'Properties' }, inspector.element);
   const footer = h('footer', { class: 'status' },
     button('view.objects', 'Objects', { class: 'narrow' }), button('view.properties', 'Properties', { class: 'narrow' }),
     hover, message, stats);

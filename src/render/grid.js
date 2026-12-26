@@ -8,7 +8,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { TextSprite } from './shapes.js';
 
-const AXES = [['x', '#e0645c'], ['y', '#6cb36a'], ['z', '#5f93e6']];
+const AXES = [['x', '#fe3b3d'], ['y', '#44bb47'], ['z', '#4b90ff']];
 const TICKS = 3; // labelled ticks on each side of the origin; the axis name follows the last one
 const EXTENT = 40; // grid cells from the centre to the edge, where the grid has faded out
 
@@ -93,7 +93,7 @@ export class Grid extends Group {
         const isName = i > TICKS;
         const text = isName ? name : String(Number((i * step).toPrecision(6))).replace('-', '−');
         const tick = new TextSprite(text, {
-          font: isName ? 'italic 18px "STIX Two Text", "Cambria Math", Cambria, "Times New Roman", serif' : '11px system-ui, sans-serif',
+          font: isName ? '16px Inter, sans-serif' : '12px Inter, sans-serif',
           color: isName ? color : '#9aa1aa', offset: axis === 2 ? [-14, 0] : [0, 12],
         });
         tick.position.setComponent(axis, i * step);

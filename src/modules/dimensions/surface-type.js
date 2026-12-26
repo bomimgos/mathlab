@@ -6,7 +6,7 @@ import { projectionProps, turnProps, turnsOf } from './turning.js';
 
 const coordinate = (label, source) => ({ kind: 'expr', label, default: source, locals: ['u', 'v'], group: 'r(u, v)' });
 const bound = (label, source) => ({ kind: 'expr', label, default: source, group: 'Domain' });
-const { color: _, ...look } = surfaceAppearance('#5b8def'); // the hidden coordinate sets the colour
+const { color: _, ...look } = surfaceAppearance('#518bfe'); // the hidden coordinate sets the colour
 
 export const surface4Type = {
   type: 'dimensions.surface',

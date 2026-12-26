@@ -10,7 +10,7 @@ import { grab, moveFacing, roundedText } from '../../render/handles.js';
 import { Arrow, Dot } from '../../render/shapes.js';
 import { entryName } from './matrix-type.js';
 
-const AXES = [['e_1', '#ff8f7a'], ['e_2', '#8fd694'], ['e_3', '#9cc3ff']];
+const AXES = [['e_1', '#ff8f7a'], ['e_2', '#6cdf79'], ['e_3', '#9cc3ff']];
 const EIGEN = '#ffd35c', TURNING = '#d7a3ff';
 const REACH = 3; // half the length of an eigenvector line, and the radius of an eigenplane
 
@@ -71,7 +71,7 @@ export function createMatrixView({ id, labels }) {
       move(corners, images);
       move(edges.geometry, edgePoints(images));
       // Inside out: the same cube seen in a mirror, marked by a warm colour.
-      const tint = value.det < 0 ? '#e0645c' : props.color;
+      const tint = value.det < 0 ? '#fe3b3d' : props.color;
       faces.material.color.set(tint);
       edges.material.color.set(tint);
 

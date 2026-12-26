@@ -15,7 +15,7 @@ export const matrixType = {
     amount: { kind: 'expr', label: 'Amount', default: '1', group: 'From identity (0) to A (1)' },
     box: { kind: 'bool', label: 'Show image of the unit cube', default: true, display: true, group: 'Appearance' },
     eigen: { kind: 'bool', label: 'Show eigenvectors', default: true, display: true, group: 'Appearance' },
-    color: { kind: 'color', label: 'Cube colour', default: '#7f93b2', display: true, group: 'Appearance' },
+    color: { kind: 'color', label: 'Cube colour', default: '#7593c2', display: true, group: 'Appearance' },
   },
 
   compute({ amount, ...inputs }) {

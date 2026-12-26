@@ -82,7 +82,7 @@ export const levelType = {
     level: { kind: 'expr', label: 'c', default: '1', group: 'All points where f = c' },
     reach: shown('Box from the origin to', 'Appearance', { kind: 'number', default: 2, min: 0.01, max: 1000, step: 0.5 }),
     cells: shown('Grid cells per side', 'Appearance', { kind: 'number', default: 36, min: 8, max: 80, step: 4, integer: true }),
-    color: shown('Colour', 'Appearance', { kind: 'color', default: '#5aa3c9' }),
+    color: shown('Colour', 'Appearance', { kind: 'color', default: '#12a6e0' }),
     opacity: shown('Opacity', 'Appearance', { kind: 'number', default: 0.8, min: 0.1, max: 1, step: 0.05 }),
   },
   compute: ({ source, level }) => ({ field: source, level }),

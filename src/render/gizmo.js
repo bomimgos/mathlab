@@ -2,12 +2,12 @@
 const SVG = 'http://www.w3.org/2000/svg';
 const RADIUS = 34;
 const ENDS = [
-  { name: 'x', axis: [1, 0, 0], color: '#e0645c', view: [0, 0], title: 'Look along x' },
-  { name: 'y', axis: [0, 1, 0], color: '#6cb36a', view: [Math.PI / 2, 0], title: 'Look along y' },
-  { name: 'z', axis: [0, 0, 1], color: '#5f93e6', view: [-Math.PI / 2, Math.PI / 2], title: 'Look from above' },
-  { name: '', axis: [-1, 0, 0], color: '#e0645c', view: [Math.PI, 0], title: 'Look along x from behind' },
-  { name: '', axis: [0, -1, 0], color: '#6cb36a', view: [-Math.PI / 2, 0], title: 'Look along y from the front' },
-  { name: '', axis: [0, 0, -1], color: '#5f93e6', view: [-Math.PI / 2, -Math.PI / 2], title: 'Look from below' },
+  { name: 'x', axis: [1, 0, 0], color: '#fe3b3d', view: [0, 0], title: 'Look along x' },
+  { name: 'y', axis: [0, 1, 0], color: '#44bb47', view: [Math.PI / 2, 0], title: 'Look along y' },
+  { name: 'z', axis: [0, 0, 1], color: '#4b90ff', view: [-Math.PI / 2, Math.PI / 2], title: 'Look from above' },
+  { name: '', axis: [-1, 0, 0], color: '#fe3b3d', view: [Math.PI, 0], title: 'Look along x from behind' },
+  { name: '', axis: [0, -1, 0], color: '#44bb47', view: [-Math.PI / 2, 0], title: 'Look along y from the front' },
+  { name: '', axis: [0, 0, -1], color: '#4b90ff', view: [-Math.PI / 2, -Math.PI / 2], title: 'Look from below' },
 ];
 
 export function createGizmo(viewport) {
@@ -21,11 +21,12 @@ export function createGizmo(viewport) {
     const group = make('g', { tabindex: 0, role: 'button', 'aria-label': end.title });
     const title = make('title');
     title.textContent = end.title;
-    const line = make('line', { stroke: end.color, 'stroke-width': 2 });
+    // Solid towards the positive end, dotted towards the negative one. Dashes of length 0 with round caps are dots.
+    const line = make('line', { stroke: end.color, 'stroke-width': 2, 'stroke-linecap': 'round', ...(!end.name && { 'stroke-dasharray': '0 4.5' }) });
     const disc = make('circle', { r: end.name ? 9 : 6, fill: end.name ? end.color : '#17191c', stroke: end.color, 'stroke-width': 1.5 });
     const text = make('text', { 'text-anchor': 'middle', dy: '0.34em' });
     text.textContent = end.name;
-    group.append(title, ...(end.name ? [line] : []), disc, text);
+    group.append(title, line, disc, text);
     const turn = () => { viewport.rig.look(...end.view); viewport.invalidate(); };
     group.addEventListener('click', turn);
     group.addEventListener('keydown', (event) => {
