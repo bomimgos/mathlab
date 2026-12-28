@@ -44,6 +44,12 @@ function onGrid(field, reach, n) {
 }
 
 /**
+ * Working memory, kept because a slider asks for the same size again and again. `known` is -1 wherever no search is
+ * running: each search clears the few places it used, which is much less work than filling the whole array.
+ */
+let f = new Float64Array(0), known = new Int32Array(0);
+
+/**
  * @param {import('./field.js').ScalarField} field
  * @param {number} level
  * @param {number} reach the box is [-reach, reach] on every axis
@@ -52,34 +58,43 @@ function onGrid(field, reach, n) {
 export function levelSurface(field, level, reach, n) {
   const side = n + 1, count = side ** 3, cell = (2 * reach) / n;
   const { xs, ys, zs, values } = onGrid(field, reach, n);
-  const f = values.map((value) => value - level);
+  if (f.length < count) { f = new Float64Array(count); known = new Int32Array(8 * count).fill(-1); }
+  for (let i = 0; i < count; i++) f[i] = values[i] - level;
   const offsets = Array.from({ length: 8 }, (_, bits) => (bits & 1) + ((bits >> 1) & 1) * side + (bits >> 2) * side * side);
 
-  const px = [], py = [], pz = [], indices = [];
+  const px = [], py = [], pz = [], indices = [], used = [];
   // Every tetrahedron edge runs from a corner to one with more bits set, so (lower corner, difference in
   // bits) names it uniquely, and triangles that meet share their vertices.
-  const known = new Int32Array(8 * count).fill(-1);
   const vertex = (base, a, b) => {
-    if (a > b) [a, b] = [b, a];
+    if (a > b) { const c = a; a = b; b = c; }
     const i = base + offsets[a], j = base + offsets[b], key = 8 * i + (a ^ b);
     if (known[key] < 0) {
       known[key] = px.length;
+      used.push(key);
       const t = f[i] / (f[i] - f[j]);
       px.push(xs[i] + t * (xs[j] - xs[i])); py.push(ys[i] + t * (ys[j] - ys[i])); pz.push(zs[i] + t * (zs[j] - zs[i]));
     }
     return known[key];
   };
-  for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const base = x + side * (y + side * z);
-    let above = 0, total = 0;
-    for (let corner = 0; corner < 8; corner++) { const value = f[base + offsets[corner]]; total += value; if (value > 0) above++; }
-    if (above === 0 || above === 8 || !Number.isFinite(total)) continue;
-    for (const corners of TETRAHEDRA) {
-      let signs = 0;
-      for (let k = 0; k < 4; k++) if (f[base + offsets[corners[k]]] > 0) signs |= 1 << k;
-      for (const [a, b] of CASES[signs]) indices.push(vertex(base, corners[a], corners[b]));
+  // Most cubes lie wholly on one side, so telling that quickly is what counts. Walking along x, the right face of a
+  // cube is the left face of the next, so only four corners are new each time. Bit k of `above` stands for corner k.
+  const [, , up, , back] = offsets;
+  for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) {
+    let above = 0, before = NaN;
+    for (let x = 0, i = side * (y + side * z); x <= n; x++, i++) {
+      const a = f[i], b = f[i + up], c = f[i + back], d = f[i + up + back], face = a + b + c + d;
+      above = (above >> 1) & 0b01010101 | (a > 0 ? 2 : 0) | (b > 0 ? 8 : 0) | (c > 0 ? 32 : 0) | (d > 0 ? 128 : 0);
+      const total = before + face; // not finite if the field is undefined at a corner, and at x = 0, where no cube has ended
+      before = face;
+      if (above === 0 || above === 255 || !(Math.abs(total) < Infinity)) continue;
+      for (const corners of TETRAHEDRA) {
+        let signs = 0;
+        for (let k = 0; k < 4; k++) signs |= ((above >> corners[k]) & 1) << k;
+        for (const [p, q] of CASES[signs]) indices.push(vertex(i - 1, corners[p], corners[q]));
+      }
     }
   }
+  for (const key of used) known[key] = -1;
 
   const X = Float64Array.from(px), Y = Float64Array.from(py), Z = Float64Array.from(pz);
   let jet = field.sample(X, Y, Z, 1);

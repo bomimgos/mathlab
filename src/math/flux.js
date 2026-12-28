@@ -88,15 +88,14 @@ function aroundEdge(surface, field, edges, parts) {
 
 /**
  * Every integral of a field over a surface that has a meaning for it.
- * @returns {{oneSided: boolean, closed: boolean, edges: object[], area, flux?, curl?, circulation?, volume?, div?}}
- *   integrals as described at `refine`
+ * @param {{edges: object[], oneSided: boolean, closed: boolean}} [shape] from `boundary`, if already known
+ * @returns {{oneSided: boolean, closed: boolean, area, flux?, curl?, circulation?, volume?, div?}} integrals as described at `refine`
  */
-export function fluxIntegrals(surface, field) {
-  const { edges, oneSided, closed } = boundary(surface);
+export function fluxIntegrals(surface, field, { edges, oneSided, closed } = boundary(surface)) {
   const { area, flux, curl } = refine([2, 4, 8, 16], (parts) => overSurface(surface, field, parts, !closed));
-  if (oneSided) return { oneSided, closed, edges, area };
+  if (oneSided) return { oneSided, closed, area };
   return {
-    oneSided, closed, edges, area, flux, ...(curl && { curl }),
+    oneSided, closed, area, flux, ...(curl && { curl }),
     ...(edges.length && refine([2, 4, 8, 16, 32, 64], (parts) => aroundEdge(surface, field, edges, parts))),
     ...(closed && refine([2, 4, 8], (parts) => overInside(surface, field, parts))),
   };

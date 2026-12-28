@@ -1,4 +1,5 @@
 /** The flux of a vector field through any surface, with both sides of the matching integral theorem. */
+import { boundary } from '../../math/boundary.js';
 import { fluxIntegrals } from '../../math/flux.js';
 
 export const fluxType = {
@@ -14,16 +15,14 @@ export const fluxType = {
   },
 
   compute({ field, surface, flip }) {
-    const sign = flip ? -1 : 1;
-    const result = fluxIntegrals(surface, field);
-    // Turning n round changes the sign of everything that depends on a direction.
-    const turned = Object.fromEntries(['flux', 'curl', 'circulation', 'div'].filter((name) => result[name])
-      .map((name) => [name, { ...result[name], value: result[name].value && sign * result[name].value }]));
-    return { ...result, ...turned, surface, field, sign };
+    const sign = flip ? -1 : 1, shape = boundary(surface);
+    let integrals;
+    // The integrals are for the panel only, so they are worked out when it asks for them. The picture does not wait.
+    return { ...shape, surface, field, sign, get integrals() { return (integrals ??= integrate(surface, field, sign, shape)); } };
   },
 
   readoutTitle: 'Integrals',
-  readouts({ oneSided, closed, area, flux, curl, circulation, volume, div }) {
+  readouts({ oneSided, closed, integrals: { area, flux, curl, circulation, volume, div } }) {
     const areaRow = row('area', area, 'Area of the surface', 'The surface is undefined in places');
     if (oneSided) return [{ label: 'flux', value: null, note: 'This surface has only one side, so “through” has no direction and flux has no meaning' }, areaRow];
     const rows = [row('∫∫ F · n dS', flux, 'Flux: flow along n, minus flow against it', 'F or the surface is undefined in places')];
@@ -45,6 +44,14 @@ export const fluxType = {
     return [...rows, areaRow];
   },
 };
+
+function integrate(surface, field, sign, shape) {
+  const result = fluxIntegrals(surface, field, shape);
+  // Turning n round changes the sign of everything that depends on a direction.
+  const turned = Object.fromEntries(['flux', 'curl', 'circulation', 'div'].filter((name) => result[name])
+    .map((name) => [name, { ...result[name], value: result[name].value && sign * result[name].value }]));
+  return { ...result, ...turned };
+}
 
 /** Whether two integrals agree. When either has not settled there is no evidence that they differ. */
 export function matches(a, b) {

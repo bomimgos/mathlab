@@ -54,7 +54,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
     const fields = Object.entries(definition.props).map(([prop, spec]) => ({ prop, spec, ...makeField(prop, spec) }));
     const groups = Map.groupBy(fields, ({ spec }) => spec.group ?? '');
     const measures = h('dl', { class: 'readouts' });
-        let rows = [];
+    let rows = [];
     readings.replaceChildren(...(definition.readouts ? [h('h3', {}, definition.readoutTitle ?? 'Measurements'), measures] : []));
     readings.scrollTop = 0;
 
@@ -92,9 +92,13 @@ export function createInspector({ document: doc, evaluator, selection, definePar
         const attached = fields.find(({ prop, spec }) => error?.prop === prop && (spec.kind === 'expr' || spec.kind === 'text'));
         const general = error && (!attached || attached.spec.columns);
         problem.replaceChildren(...(general ? describeProblem(error, attached ? current.props[error.prop] : '', defineParameter) : []));
+      },
+
+      /** What can be read off. Some of it takes long to work out, such as an integral over a surface. */
+      read() {
         readings.hidden = !definition.readouts;
         if (!definition.readouts) return;
-
+        const { value } = evaluator.result(id);
         const readouts = value === null ? [] : definition.readouts(value);
         readings.hidden = !readouts.length;
         if (rows.length !== readouts.length) {
@@ -126,10 +130,26 @@ export function createInspector({ document: doc, evaluator, selection, definePar
     }
     editor = build(id);
     editor.update();
+    editor.read();
+  }
+
+  // While a slider moves, the picture comes first. The measurements follow right after it is drawn, once for each frame.
+  let waiting = false;
+  function readSoon() {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => setTimeout(() => {
+      waiting = false;
+      if (editor && doc.has(editor.id)) editor.read();
+    }));
   }
 
   selection.on('change', show);
-  evaluator.on('evaluated', () => { if (editor && doc.has(editor.id)) editor.update(); });
+  evaluator.on('evaluated', () => {
+    if (!editor || !doc.has(editor.id)) return;
+    editor.update();
+    readSoon();
+  });
   show(selection.id);
   return { element, readings };
 }

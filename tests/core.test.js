@@ -266,23 +266,23 @@ test('flux works on a surface from any module, and each example shows what it cl
     return (name) => w.document.all().find((object) => object.name === name).id;
   };
   let id = open('Gauss');
-  close(w.value(id('Flux')).flux.value, 4 * Math.PI, 1e-7);
+  close(w.value(id('Flux')).integrals.flux.value, 4 * Math.PI, 1e-7);
   const notes = () => fluxType.readouts(w.value(id('Flux'))).map(({ note }) => note).join();
   assert.match(notes(), /Differs from the flux/);
   w.set(id('d'), { value: '2.5' });
-  close(w.value(id('Flux')).flux.value, 0, 1e-7);
+  close(w.value(id('Flux')).integrals.flux.value, 0, 1e-7);
   assert.match(notes(), /The same as the flux/);
 
   id = open('Stokes');
-  const before = w.value(id('Flux')).curl.value;
+  const before = w.value(id('Flux')).integrals.curl.value;
   w.set(id('h'), { value: '-0.7' });
-  close(w.value(id('Flux')).curl.value, before, 1e-9);
+  close(w.value(id('Flux')).integrals.curl.value, before, 1e-9);
   w.set(id('Flux'), { flip: true });
-  close(w.value(id('Flux')).circulation.value, -before, 1e-9);
+  close(w.value(id('Flux')).integrals.circulation.value, -before, 1e-9);
   const add = (type, name, props) => w.document.transact('Add', (edit) => edit.add({ type, name, props }));
   const image = add('linear.transformedSurface', 'i', { surface: id('Dome'), matrix: add('linear.matrix', 'm', { m13: '2', m22: '3' }) });
   w.set(id('Flux'), { surface: image });
-  const { curl, circulation } = w.value(id('Flux'));
+  const { curl, circulation } = w.value(id('Flux')).integrals;
   close(curl.value, circulation.value, 1e-8);
 
   id = open('Divergence and curl');

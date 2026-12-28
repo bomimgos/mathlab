@@ -14,7 +14,11 @@ export const mapType = {
     crosses: { kind: 'number', label: 'Directions per side', default: 14, min: 0, max: 40, step: 2, integer: true, display: true, group: 'Appearance' },
     opacity: { kind: 'number', label: 'Opacity', default: 1, min: 0.1, max: 1, step: 0.05, display: true, group: 'Appearance' },
   },
-  compute: ({ surface }) => ({ surface, sums: gaussBonnet(surface) }),
+  /** The sums are for the panel only, so they are worked out when it asks for them. The picture does not wait. */
+  compute({ surface }) {
+    let sums;
+    return { surface, get sums() { return (sums ??= gaussBonnet(surface)); } };
+  },
 
   readoutTitle: 'What it adds up to',
   readouts({ sums: { chi, area, total, edge, corners, tips, seams, closed } }) {
