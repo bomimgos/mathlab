@@ -434,6 +434,18 @@ test('changing the colour set recolours objects, but not colours picked by hand'
   assert.ok(w.document.all().some(({ props }) => props.color === '#abcdef'), 'examples use the set too');
 });
 
+test('a site theme brings its own background, but keeps one that was picked', () => {
+  const look = new Appearance();
+  look.choose('theme', 'white');
+  assert.equal(look.get('environment').id, 'white');
+  look.choose('environment', 'midnight');
+  look.choose('theme', 'black');
+  assert.equal(look.get('environment').id, 'midnight');
+  look.reset();
+  assert.deepEqual([look.get('theme').id, look.get('environment').id], ['gray', 'slate']);
+  for (const { environment } of looks.THEMES) assert.ok(looks.ENVIRONMENTS.some(({ id }) => id === environment));
+});
+
 test('a remembered look comes back, and damaged ones do no harm', () => {
   const one = new Appearance(), two = new Appearance();
   one.choose('environment', 'paper');

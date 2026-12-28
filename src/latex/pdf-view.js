@@ -28,7 +28,7 @@ export function createPdfView({ onDownload }) {
     level.textContent = zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`;
     relayout();
   }
-  const width = () => Math.min(900, Math.max(200, pages.clientWidth - 32)) * zoom;
+  const width = () => Math.min(900, Math.max(200, pages.clientWidth - 48)) * zoom; // 48: the space at both sides, see .pdf-pages
 
   /** Give every page its size, and draw again what is in view. */
   function relayout() {

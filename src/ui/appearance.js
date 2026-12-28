@@ -1,10 +1,11 @@
 /** The Appearance window. It opens over the right panel and blocks nothing, so that every choice can be seen in the scene at once. */
-import { COLOR_SETS, ENVIRONMENTS, LIGHTS, SIGN_GRADIENTS, STRENGTH_GRADIENTS, SURFACE_PAINTS } from '../core/looks.js';
+import { COLOR_SETS, ENVIRONMENTS, LIGHTS, SIGN_GRADIENTS, STRENGTH_GRADIENTS, SURFACE_PAINTS, THEMES } from '../core/looks.js';
 import { h } from './dom.js';
 
 const strip = (stops) => h('span', { class: 'preview', style: `background: linear-gradient(to right, ${stops.join(', ')})` });
 const blocks = (colors) => strip(colors.flatMap((color, i) => [`${color} ${(100 * i) / colors.length}%`, `${color} ${(100 * (i + 1)) / colors.length}%`]));
 const sky = ({ top, bottom, line }) => h('span', { class: 'preview sky', style: `--sky: ${top}; --floor: ${bottom}; --line: ${line}` });
+const site = ({ id }) => h('span', { class: 'window', 'data-theme': id });
 const ball = ({ amounts: [everywhere, lamp, , shine] }) => {
   const at = (light) => `color-mix(in srgb, #518bfe ${Math.min(100, 100 * light)}%, #000)`;
   const bright = `color-mix(in srgb, #fff ${100 * shine}%, ${at(everywhere + lamp)})`;
@@ -18,7 +19,7 @@ export function createAppearanceWindow({ appearance, onColorDone }) {
   function cards(name, title, list, preview) {
     const inputs = list.map(({ id }) => h('input', { type: 'radio', name: `look-${name}`, value: id, onchange: () => appearance.choose(name, id) }));
     updates.push(() => { const { id } = appearance.get(name); for (const input of inputs) input.checked = input.value === id; });
-    return h('fieldset', {}, h('legend', {}, title),
+    return h('fieldset', { class: name === 'theme' ? 'themes' : null }, h('legend', {}, title),
       h('div', { class: 'cards' }, list.map((entry, i) => h('label', { class: 'card' }, inputs[i], preview?.(entry), h('span', {}, entry.name)))));
   }
 
@@ -36,7 +37,7 @@ export function createAppearanceWindow({ appearance, onColorDone }) {
       h('p', {}, 'For arrows, flow lines, degrees in a graph, and height.'),
       cards('sign', 'Negative to positive', SIGN_GRADIENTS, ({ stops }) => strip(stops)),
       h('p', {}, 'For curvature, flux and the hidden fourth coordinate.')],
-    ['Environment', cards('environment', 'Background and grid', ENVIRONMENTS, sky), cards('light', 'Light on surfaces', LIGHTS, ball)],
+    ['Environment', cards('environment', 'Background and grid', ENVIRONMENTS, sky), cards('light', 'Light on surfaces', LIGHTS, ball), cards('theme', 'Site theme', THEMES, site)],
   ].map(([title, ...content], i) => ({
     tab: h('button', { type: 'button', role: 'tab', id: `look-tab-${i}`, 'aria-controls': `look-page-${i}`, onclick: () => show(i) }, title),
     page: h('div', { role: 'tabpanel', id: `look-page-${i}`, 'aria-labelledby': `look-tab-${i}`, class: 'page' }, content),

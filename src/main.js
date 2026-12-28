@@ -103,6 +103,7 @@ const active = () => shell.active;
 
 /** Hand the chosen look to everything that draws. */
 function applyLook(changed = null) {
+  document.documentElement.dataset.theme = appearance.get('theme').id;
   const gradient = appearance.get('strength');
   useColors({ strength: gradient, sign: appearance.get('sign'), hues: appearance.get('colors').hues });
   lightSurfaces({ byHeight: appearance.get('surfaces').id === 'height', gradient, light: appearance.get('light') });
