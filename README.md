@@ -35,6 +35,7 @@ Any static file server works as well. Opening `index.html` directly does not, be
 - Add a surface in 4D, given by four formulas. Its colour is the coordinate that the shadow hides.
 - Add a transformed surface to see what a matrix does to any surface.
 - The left side lists the objects and what can be read off from the selected one. The right side holds everything that can be changed.
+- Press A for the Appearance window: colour sets, gradients, surfaces coloured by height, backgrounds and light. The browser remembers your choice.
 - Drag to orbit, Shift-drag or right-drag to pan, scroll to zoom at the pointer.
 - Ctrl K (⌘K on a Mac) searches every command.
 
@@ -45,7 +46,7 @@ Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, a
 | Folder | Responsibility | May import |
 | --- | --- | --- |
 | `src/math` | Parser, exact derivatives, derivative formulas, surfaces, matrices, fields, flux, flow lines, curvature, geodesics, hulls, polyhedra, graphs, polytopes, shadows of surfaces in 4D | nothing |
-| `src/core` | Document, undo, dependency graph, files | `math` |
+| `src/core` | Document, undo, dependency graph, files, the choices of the Appearance window (`looks.js`) | `math` |
 | `src/render` | Camera, grid, picking, drawing on demand | `core`, Three.js |
 | `src/ui` | Panels, menus, commands | `core`, `math` |
 | `src/modules` | One folder per subject | all except `ui` and other modules |

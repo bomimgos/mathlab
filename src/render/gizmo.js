@@ -23,7 +23,7 @@ export function createGizmo(viewport) {
     title.textContent = end.title;
     // Solid towards the positive end, dotted towards the negative one. Dashes of length 0 with round caps are dots.
     const line = make('line', { stroke: end.color, 'stroke-width': 2, 'stroke-linecap': 'round', ...(!end.name && { 'stroke-dasharray': '0 4.5' }) });
-    const disc = make('circle', { r: end.name ? 9 : 6, fill: end.name ? end.color : '#17191c', stroke: end.color, 'stroke-width': 1.5 });
+    const disc = make('circle', { r: end.name ? 9 : 6, fill: end.name ? end.color : 'var(--sky)', stroke: end.color, 'stroke-width': 1.5 });
     const text = make('text', { 'text-anchor': 'middle', dy: '0.34em' });
     text.textContent = end.name;
     group.append(title, line, disc, text);

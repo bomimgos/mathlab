@@ -1,5 +1,6 @@
 /** Colour scales, as [red, green, blue] from 0 to 1 in the renderer's linear space. */
 import { Color } from 'three';
+import { COLOR_SETS, SIGN_GRADIENTS, STRENGTH_GRADIENTS } from '../core/looks.js';
 
 const STEPS = 255;
 /** A table of evenly spaced colours, because surfaces look up thousands of them for every slider step. */
@@ -13,10 +14,18 @@ function scale(stops) {
 }
 const place = (t) => 3 * Math.round(Math.max(0, Math.min(1, t)) * STEPS);
 
-/** Dark to bright, so that order can be read from lightness alone, without telling hues apart. */
-const STRENGTH = scale(['#3f55d1', '#0495ba', '#00be85', '#b3d107', '#ffe27a']);
-/** Two hues that meet in grey: the hue is the sign, the saturation is the size. */
-const SIGNED = scale(['#3f8cff', '#6d9cd8', '#8d9197', '#e38a41', '#ff8a3d']);
+/** The gradients and hues in use, from core/looks.js. Views read them while they build, so rebuild them after a change. */
+let strength = STRENGTH_GRADIENTS[0], sign = SIGN_GRADIENTS[0], hues = COLOR_SETS[0].hues;
+let STRENGTH = scale(strength.stops), SIGNED = scale(sign.stops);
+
+export function useColors(next) {
+  ({ strength, sign, hues } = next);
+  STRENGTH = scale(strength.stops);
+  SIGNED = scale(sign.stops);
+}
+/** What the ends of the gradients are called, for captions. */
+export const strengthNames = () => strength;
+export const signNames = () => sign;
 
 /** @param {number} t from 0 (weak) to 1 (strong) */
 export const strengthColor = (t) => [...STRENGTH.subarray(place(t), place(t) + 3)];
@@ -42,5 +51,4 @@ export function percentile(values, share) {
 }
 
 /** Colours for things that only need to look different. */
-const HUES = ['#6aa9ff', '#ffb454', '#04da9e', '#ff74de', '#fe6b71', '#b9a3ff', '#dbe20b', '#08dcf7', '#da9345', '#9aa7b8'];
-export const hue = (i) => HUES[i % HUES.length];
+export const hue = (i) => hues[i % hues.length];

@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, Color, Group, LineBasicMaterial, LineSegments } from 'three';
 import { curvatures, frameAt, principal } from '../../math/curvature.js';
 import { tessellate } from '../../math/surface.js';
-import { percentile } from '../../render/colors.js';
+import { percentile, signNames } from '../../render/colors.js';
 import { PaintedSurface } from '../../render/painted-surface.js';
 
 const CELLS = 128; // the starting value for surfaces, so that both can share one set of samples
@@ -59,7 +59,7 @@ export function createMapView({ id, labels }) {
     size ||= 1;
     const flat = strong < 1e-9 / (show === 'K' ? size * size : size);
     painted.paint(mesh, surface.domain, values, flat ? Infinity : strong);
-    caption = flat ? `${NAMES[show]} = 0 everywhere` : `${NAMES[show]}: orange for positive, blue for negative, full colour from ±${Number(strong.toPrecision(2))}`;
+    caption = flat ? `${NAMES[show]} = 0 everywhere` : `${NAMES[show]}: ${signNames().high} for positive, ${signNames().low} for negative, full colour from ±${Number(strong.toPrecision(2))}`;
   }
 
   function drawCrosses(surface, perSide) {

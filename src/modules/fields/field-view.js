@@ -1,5 +1,5 @@
 /** Draws a vector field as arrows on a grid. Colour shows strength. */
-import { percentile, strengthColor } from '../../render/colors.js';
+import { percentile, strengthColor, strengthNames } from '../../render/colors.js';
 import { ArrowSet } from '../../render/shapes.js';
 
 export function createFieldView({ id, labels }) {
@@ -37,7 +37,7 @@ export function createFieldView({ id, labels }) {
       }
       labels.delete(id);
       if (!selected || !visible) return;
-      const text = range ? `|F| from ${formatStrength(range[0])} (blue) to ${formatStrength(range[1])} (yellow)` : 'F is undefined at every arrow';
+      const text = range ? `|F| from ${formatStrength(range[0])} (${strengthNames().low}) to ${formatStrength(range[1])} (${strengthNames().high})` : 'F is undefined at every arrow';
       labels.set(id, { point: [0, 0, props.nz > 1 ? props.reach : 0], text, color: '#c9ced6', className: 'legend', offset: [0, -44] });
     },
 

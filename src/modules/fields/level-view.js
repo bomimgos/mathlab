@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { levelSurface } from '../../math/level.js';
 import { roughBounds } from '../../render/bounds.js';
-import { styleSurface, surfaceMaterial } from '../../render/surface-view.js';
+import { measureRise, styleSurface, surfaceMaterial } from '../../render/surface-view.js';
 
 export function createLevelView() {
   const geometry = new BufferGeometry();
@@ -24,7 +24,8 @@ export function createLevelView() {
         geometry.setAttribute('normal', new BufferAttribute(normals, 3));
         geometry.setIndex(new BufferAttribute(indices, 1));
         geometry.boundingBox = null;
-    geometry.boundingSphere = roughBounds(positions);
+        geometry.boundingSphere = roughBounds(positions);
+        measureRise(material, positions);
       }
       styleSurface(material, { ...props, lines: false }, selected);
     },

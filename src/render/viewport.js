@@ -6,8 +6,10 @@
  */
 import { Box3, Raycaster, Scene, Sphere, Vector2, WebGLRenderer } from 'three';
 import { Emitter } from '../core/emitter.js';
+import { ENVIRONMENTS } from '../core/looks.js';
 import { CameraRig } from './camera-rig.js';
 import { Grid } from './grid.js';
+import { inkFor } from './ink.js';
 import { LabelLayer } from './labels.js';
 
 const CLICK_TOLERANCE = 5; // pixels a press may move and still count as a click
@@ -27,8 +29,8 @@ export class Viewport extends Emitter {
   constructor(container, formatLabel) {
     super();
     this.container = container;
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setClearColor('#17191c');
+    this.renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setClearColor(0, 0); // the background is a CSS gradient behind the canvas
     this.canvas = this.renderer.domElement;
     const overlay = document.createElement('div');
     overlay.className = 'labels';
@@ -37,6 +39,7 @@ export class Viewport extends Emitter {
     this.labels = new LabelLayer(overlay, formatLabel);
     this.grid = new Grid();
     this.scene.add(this.grid);
+    this.setEnvironment(ENVIRONMENTS[0]);
     this.content = null; // SceneSync, attached by main.js
 
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -56,6 +59,17 @@ export class Viewport extends Emitter {
     this.#scheduled = true;
     requestAnimationFrame(this.#tick);
   };
+
+  /** @param {object} environment an entry of core/looks.js */
+  setEnvironment(environment) {
+    const { style, classList } = this.container;
+    style.setProperty('--sky', environment.top);
+    style.setProperty('--floor', environment.bottom);
+    classList.toggle('bright', environment.bright);
+    this.grid.look(environment);
+    inkFor(environment.bright);
+    this.invalidate();
+  }
 
   setGridVisible(visible) {
     this.grid.visible = visible;

@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, Group, LineBasicMaterial, LineSegments } from 'three';
 import { normalComponent } from '../../math/flux.js';
 import { tessellate } from '../../math/surface.js';
-import { percentile } from '../../render/colors.js';
+import { percentile, signNames } from '../../render/colors.js';
 import { PaintedSurface } from '../../render/painted-surface.js';
 import { ArrowSet } from '../../render/shapes.js';
 
@@ -74,7 +74,7 @@ export function createFluxView({ id, labels }) {
       }
       painted.style(props.opacity, selected);
       labels.delete(id);
-      if (visible && selected && !value.oneSided) labels.set(id, { point: painted.top(), text: 'orange: along n, blue: against n', color: '#c9ced6', className: 'legend', offset: [0, -44] });
+      if (visible && selected && !value.oneSided) labels.set(id, { point: painted.top(), text: `${signNames().high}: along n, ${signNames().low}: against n`, color: '#c9ced6', className: 'legend', offset: [0, -44] });
     },
 
     frame(pixelSize) { edgeHeads.frame(pixelSize); },

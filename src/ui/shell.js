@@ -2,7 +2,7 @@
 import { shortcutText } from './commands.js';
 import { h } from './dom.js';
 
-export function createShell({ root, commands, outliner, inspector, gizmo, palette }) {
+export function createShell({ root, commands, outliner, inspector, gizmo, palette, looks }) {
   const viewport = h('main', { class: 'viewport', 'aria-label': '3D view' });
   const hover = h('span', { class: 'hover' });
   const message = h('span', { class: 'message', role: 'status' });
@@ -42,14 +42,14 @@ export function createShell({ root, commands, outliner, inspector, gizmo, palett
     h('h1', {}, 'MathLab'),
     h('nav', { 'aria-label': 'Menus' }, menu('File', 'File'), menu('Add', 'Add'), menu('Examples', 'Example'), menu('View', 'View')),
     h('div', { class: 'tools' }, button('edit.undo', 'Undo'), button('edit.redo', 'Redo'),
-      button('app.commands', 'Search', { class: 'search' })));
+      button('view.appearance', 'Appearance', { class: 'wide' }), button('app.commands', 'Search', { class: 'search' })));
   const left = h('aside', { class: 'panel left', 'aria-label': 'Objects and measurements' }, outliner, inspector.readings);
   const right = h('aside', { class: 'panel right', 'aria-label': 'Properties' }, inspector.element);
   const footer = h('footer', { class: 'status' },
     button('view.objects', 'Objects', { class: 'narrow' }), button('view.properties', 'Properties', { class: 'narrow' }),
     hover, message, stats);
   viewport.append(gizmo);
-  root.append(viewport, header, left, right, footer, palette);
+  root.append(viewport, header, left, right, footer, looks, palette);
 
   let timer;
   return {

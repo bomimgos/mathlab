@@ -1,4 +1,5 @@
 /** Creates the parts of the app and connects them. Nothing else knows about all of them. */
+import { Appearance, recolor } from './core/appearance.js';
 import { MathDocument } from './core/document.js';
 import { Evaluator } from './core/evaluator.js';
 import { insertObject, openExample } from './core/insert.js';
@@ -13,9 +14,12 @@ import * as graphs from './modules/graphs/index.js';
 import * as linear from './modules/linear/index.js';
 import * as parameters from './modules/parameters/index.js';
 import * as surfaces from './modules/surfaces/index.js';
+import { useColors } from './render/colors.js';
 import { createGizmo } from './render/gizmo.js';
 import { SceneSync } from './render/scene-sync.js';
+import { lightSurfaces } from './render/surface-view.js';
 import { Viewport } from './render/viewport.js';
+import { createAppearanceWindow } from './ui/appearance.js';
 import { Commands } from './ui/commands.js';
 import { formatNumber, h, mathText } from './ui/dom.js';
 import { createInspector } from './ui/inspector.js';
@@ -32,7 +36,10 @@ for (const module of [parameters, surfaces, linear, fields, curvature, graphs, d
 const doc = new MathDocument(registry);
 const evaluator = new Evaluator(doc);
 const selection = new Selection(doc);
-const parts = { document: doc, evaluator, selection };
+const rememberedLook = new Autosave('mathlab.appearance');
+const appearance = new Appearance();
+appearance.restore(rememberedLook.read());
+const parts = { document: doc, evaluator, selection, get colors() { return appearance.get('colors').objects; } };
 
 // Interface.
 let shell;
@@ -44,12 +51,14 @@ const defineParameter = (name) => {
   selection.set(id); // stay with the object whose formula needed the parameter
 };
 const palette = createPalette(commands);
+const looks = createAppearanceWindow({ appearance, onColorDone: () => doc.closeMerge() });
 const gizmoHolder = h('div', { class: 'gizmo-holder' });
 shell = createShell({
   root, commands,
   outliner: createOutliner({ ...parts, defineParameter }),
   inspector: createInspector({ ...parts, defineParameter, commands, report }),
   palette: palette.element,
+  looks: looks.element,
   gizmo: gizmoHolder,
 });
 
@@ -64,6 +73,21 @@ try {
 }
 viewport.content = new SceneSync({ ...parts, scene: viewport.scene, labels: viewport.labels, invalidate: viewport.invalidate });
 gizmoHolder.append(createGizmo(viewport));
+
+/** Hand the chosen look to everything that draws. */
+function applyLook() {
+  const gradient = appearance.get('strength');
+  useColors({ strength: gradient, sign: appearance.get('sign'), hues: appearance.get('colors').hues });
+  lightSurfaces({ byHeight: appearance.get('surfaces').id === 'height', gradient, light: appearance.get('light') });
+  viewport.setEnvironment(appearance.get('environment'));
+}
+applyLook();
+appearance.on('change', ({ name, before }) => {
+  applyLook();
+  if (name === 'colors') recolor(doc, before, appearance.get('colors').objects, { merge: 'appearance.colors' });
+  if (['colors', 'strength', 'sign'].includes(name)) viewport.content.rebuild();
+  rememberedLook.write(appearance.toText());
+});
 
 selection.on('change', (id) => viewport.content.select(id));
 viewport.on('click', (found) => selection.set(found?.id ?? null));
@@ -168,6 +192,7 @@ add('View', [
     run: () => { viewport.rig.orthographic = !viewport.rig.orthographic; viewport.invalidate(); },
   },
   { id: 'view.grid', title: 'Grid and axes', keys: ['G'], checked: () => viewport.grid.visible, run: () => viewport.setGridVisible(!viewport.grid.visible) },
+  { id: 'view.appearance', title: 'Appearance', keys: ['A'], checked: () => looks.isOpen, run: () => looks.toggle() },
   { id: 'view.objects', title: 'Show or hide the object list', keys: ['['], run: () => shell.togglePanel('left') },
   { id: 'view.properties', title: 'Show or hide the properties', keys: [']'], run: () => shell.togglePanel('right') },
 ]);

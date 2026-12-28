@@ -1,15 +1,18 @@
 /** Adding objects: single ones with sensible starting values, and whole examples. */
+import { translated } from './appearance.js';
+import { COLOR_SETS } from './looks.js';
 import { nextSymbol, uniqueName } from './naming.js';
 
-const COLORS = ['#518bfe', '#f6533e', '#02b999', '#e58803', '#bd65f9', '#12a6e0', '#e14f97'];
+/** Colours for new objects, unless the caller brings a set of its own. Examples are written in these. */
+const STANDARD = COLOR_SETS[0].objects;
 
 /** Add one object of a type as an undo step. Returns its id. */
-export function insertObject({ document, evaluator, selection }, type, { name, props = {} } = {}) {
+export function insertObject({ document, evaluator, selection, colors = STANDARD }, type, { name, props = {} } = {}) {
   const definition = document.registry.get(type);
   const start = { ...definition.initialProps?.({ document, evaluator, selected: selection.id }), ...props };
   if (definition.valueKind === 'surface' && definition.props.color) {
     const count = document.all().filter((object) => document.registry.get(object.type).valueKind === 'surface').length;
-    start.color ??= COLORS[count % COLORS.length];
+    start.color ??= colors[count % colors.length];
   }
   const { symbol } = definition;
   const chosen = name ?? (symbol ? nextSymbol(document) : definition.title);
@@ -20,7 +23,7 @@ export function insertObject({ document, evaluator, selection }, type, { name, p
 }
 
 /** Replace the document's contents with an example. One undo brings the previous contents back. */
-export function openExample({ document, selection }, example) {
+export function openExample({ document, selection, colors = STANDARD }, example) {
   const ids = new Map();
   document.transact(`Open ${example.title}`, (edit) => {
     for (const { id } of document.all()) edit.remove(id);
@@ -31,7 +34,8 @@ export function openExample({ document, selection }, example) {
       const specs = document.registry.get(type).props;
       const resolved = Object.fromEntries(Object.entries(props)
         .map(([prop, given]) => [prop, specs[prop].kind === 'ref' ? ids.get(given.slice(1)) : given]));
-      const id = edit.add({ type, name, visible, props: resolved });
+      const color = specs.color && translated(resolved.color ?? specs.color.default, [STANDARD], colors);
+      const id = edit.add({ type, name, visible, props: color ? { ...resolved, color } : resolved });
       if (key) ids.set(key, id);
     }
   });

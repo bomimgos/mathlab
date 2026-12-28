@@ -1,5 +1,6 @@
 import { Color } from 'three';
 import { stepsFrom } from '../../math/graph.js';
+import { hue } from '../../render/colors.js';
 import { solidView } from '../../render/solid-view.js';
 import { examples } from './examples.js';
 import { familyType, layoutType, listType } from './graph-types.js';
@@ -28,14 +29,14 @@ function startRun(context) {
   return { source, start: complex.names[0], goal: complex.names[steps.indexOf(Math.max(...steps))] };
 }
 
-const CUT = [new Color('#4b9eff'), new Color('#ff9810')]; // what is left of an old face, and a new one
+const cutColor = (kind) => new Color(hue(kind)); // 0: what is left of an old face, 1: a new one
 
 export function install({ registry, addExamples }) {
   for (const type of [familyType, listType]) registry.register({ ...type, createView: createGraphView });
   registry.register({ ...layoutType, createView: createGraphView, initialProps: anything });
   registry.register({ ...runType, createView: createRunView, initialProps: startRun });
   for (const type of [solidType, hullType]) registry.register({ ...type, createView: solidView() });
-  registry.register({ ...cutType, createView: solidView((kind) => CUT[kind]), initialProps: withFaces });
+  registry.register({ ...cutType, createView: solidView(cutColor), initialProps: withFaces });
   registry.register({ ...netType, createView: createNetView, initialProps: withFaces });
   addExamples(examples);
 }

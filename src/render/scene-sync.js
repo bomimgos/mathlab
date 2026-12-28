@@ -37,6 +37,19 @@ export class SceneSync {
     this.invalidate();
   }
 
+  /** Make every view again, after a change of colours that views read only while they build. */
+  rebuild() {
+    for (const [id, entry] of this.#views) {
+      this.scene.remove(entry.view.object3D);
+      entry.view.dispose();
+      const { type } = this.document.get(id);
+      entry.view = this.document.registry.get(type).createView({ ...this.context, id });
+      this.scene.add(entry.view.object3D);
+      this.#sync(id);
+    }
+    this.invalidate();
+  }
+
   frame(pixelSize) {
     this.pixelSize = pixelSize;
     for (const { view } of this.#views.values()) if (view.object3D.visible) view.frame?.(pixelSize);

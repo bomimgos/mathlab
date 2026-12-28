@@ -5,9 +5,9 @@ import { roughBounds } from './bounds.js';
 import { hue } from './colors.js';
 import { styleSurface, surfaceMaterial } from './surface-view.js';
 
-const BY_SIDES = { 3: '#6aa9ff', 4: '#f19c00', 5: '#08ca93', 6: '#aa97ff' };
+const BY_SIDES = { 3: 0, 4: 1, 5: 2, 6: 5 }; // places in the list of hues
 /** Triangles, squares and so on keep their colour everywhere in the app. */
-export const sideColor = (sides) => new Color(BY_SIDES[sides] ?? hue(sides + 1));
+export const sideColor = (sides) => new Color(hue(BY_SIDES[sides] ?? sides + 1));
 
 /** Flat faces: every face has its own copies of its corners, all with the normal of the face. */
 export class Faces extends Mesh {

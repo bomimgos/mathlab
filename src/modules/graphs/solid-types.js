@@ -95,7 +95,7 @@ export const cutType = {
   readoutTitle: 'This polyhedron',
   readouts(value) {
     const cuts = value.kinds.filter((kind) => kind === 1).length;
-    return [{ label: 'cuts', value: cuts, note: `Orange faces, one for each old corner. ${value.kinds.length - cuts} blue ones are left of the old faces` }, ...solidReadouts(value)];
+    return [{ label: 'cuts', value: cuts, note: `New faces, one for each old corner. The ${value.kinds.length - cuts} in the other colour are left of the old faces` }, ...solidReadouts(value)];
   },
 };
 

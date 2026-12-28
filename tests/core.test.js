@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MathDocument } from '../src/core/document.js';
+import { Appearance, recolor } from '../src/core/appearance.js';
+import * as looks from '../src/core/looks.js';
 import { Evaluator } from '../src/core/evaluator.js';
 import { insertObject, openExample } from '../src/core/insert.js';
 import { nameProblem, renameObject, uniqueName } from '../src/core/naming.js';
@@ -397,4 +399,52 @@ test('every type can be added from the menu', () => {
   for (const { type } of w.registry.all()) {
     assert.equal(w.document.get(insertObject({ ...w, selection }, type)).type, type);
   }
+});
+
+test('the catalogue of looks is complete, and gradients can be read in order', () => {
+  const hex = /^#[0-9a-f]{6}$/;
+  for (const { objects, hues } of looks.COLOR_SETS) {
+    assert.deepEqual([objects.length, hues.length], [7, 10]);
+    assert.ok([...objects, ...hues].every((color) => hex.test(color)));
+    assert.equal(new Set(objects).size, 7, 'a repeated colour could not be told apart when the set changes');
+  }
+  const luminance = (color) => [1, 3, 5].reduce((sum, at, i) => sum + [0.2126, 0.7152, 0.0722][i] * (parseInt(color.slice(at, at + 2), 16) / 255) ** 2.2, 0);
+  for (const { id, stops } of looks.STRENGTH_GRADIENTS) {
+    assert.equal(stops.length, 5);
+    stops.slice(1).forEach((color, i) => assert.ok(luminance(color) > luminance(stops[i]), `${id} gets lighter at every step`));
+  }
+  for (const { stops } of looks.SIGN_GRADIENTS) assert.deepEqual([stops.length, stops[2]], [5, looks.SIGN_GRADIENTS[0].stops[2]]);
+});
+
+test('changing the colour set recolours objects, but not colours picked by hand', () => {
+  const w = workspace(), appearance = new Appearance(), selection = new Selection(w.document);
+  appearance.on('change', ({ name, before }) => { if (name === 'colors') recolor(w.document, before, appearance.get('colors').objects, { merge: 'look' }); });
+  const context = () => ({ ...w, selection, colors: appearance.get('colors').objects });
+  const color = (id) => w.document.get(id).props.color;
+  const [first, second, byHand] = [1, 2, 3].map(() => insertObject(context(), 'surfaces.parametric'));
+  w.set(byHand, { color: '#123456' });
+  appearance.choose('colors', 'pastel');
+  const [{ objects: vivid }, , { objects: pastel }] = looks.COLOR_SETS;
+  assert.deepEqual([first, second, byHand].map(color), [pastel[0], pastel[1], '#123456']);
+  appearance.setColor(0, '#abcdef');
+  assert.deepEqual([color(first), color(second), appearance.get('colors').id], ['#abcdef', pastel[1], 'custom']);
+  w.document.undo();
+  assert.deepEqual([first, second].map(color), [vivid[0], vivid[1]], 'one undo step');
+  openExample(context(), surfaceExamples[0]);
+  assert.ok(w.document.all().some(({ props }) => props.color === '#abcdef'), 'examples use the set too');
+});
+
+test('a remembered look comes back, and damaged ones do no harm', () => {
+  const one = new Appearance(), two = new Appearance();
+  one.choose('environment', 'paper');
+  one.setColor(2, '#010203');
+  two.restore(one.toText());
+  assert.deepEqual([two.get('environment').id, two.get('colors').objects], ['paper', one.get('colors').objects]);
+  for (const text of [null, '', '{', 'null', '7', '{"light":"gone","custom":["red"]}']) {
+    const three = new Appearance();
+    three.restore(text);
+    assert.deepEqual([three.get('light').id, three.get('colors').id], ['studio', 'vivid']);
+  }
+  one.reset();
+  assert.equal(one.toText(), new Appearance().toText());
 });

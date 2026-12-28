@@ -5,7 +5,8 @@
  * one pixel covers, which gives lines of constant width with smooth edges and lets them fade out before
  * they become too dense to draw honestly.
  */
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { ENVIRONMENTS } from '../core/looks.js';
 import { TextSprite } from './shapes.js';
 
 const AXES = [['x', '#fe3b3d'], ['y', '#44bb47'], ['z', '#4b90ff']];
@@ -22,6 +23,8 @@ const fragmentShader = /* glsl */ `
   uniform float spacing;
   uniform float extent;
   uniform vec2 centre;
+  uniform vec3 line;
+  uniform float strength;
   varying vec2 plane;
   float lines(float size) {
     vec2 cell = plane / size;
@@ -32,9 +35,9 @@ const fragmentShader = /* glsl */ `
   }
   void main() {
     float fade = 1.0 - smoothstep(0.25, 1.0, length(plane - centre) / extent);
-    float alpha = max(lines(spacing) * 0.13, lines(spacing * 5.0) * 0.26) * fade;
+    float alpha = max(lines(spacing) * 0.13, lines(spacing * 5.0) * 0.26) * fade * strength;
     if (alpha < 0.004) discard;
-    gl_FragColor = vec4(vec3(0.78, 0.82, 0.88), alpha);
+    gl_FragColor = vec4(line, alpha);
   }`;
 
 /** The largest of 1, 2, 5, 10, 20, 50, ... that does not exceed x. */
@@ -47,12 +50,13 @@ export function niceStep(x) {
 export class Grid extends Group {
   #spacing = 0;
   #ticks = new Group();
+  #text = ENVIRONMENTS[0].text;
 
   constructor() {
     super();
     this.plane = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
       vertexShader, fragmentShader, transparent: true, depthWrite: false, side: DoubleSide,
-      uniforms: { spacing: { value: 1 }, extent: { value: 1 }, centre: { value: new Vector3() } },
+      uniforms: { spacing: { value: 1 }, extent: { value: 1 }, centre: { value: new Vector3() }, line: { value: new Color() }, strength: { value: 1 } },
     }));
     this.plane.renderOrder = -1;
     this.axes = AXES.map(([, color], axis) => {
@@ -62,6 +66,16 @@ export class Grid extends Group {
       return new LineSegments(geometry, new LineBasicMaterial({ color, transparent: true, opacity: 0.75 }));
     });
     this.add(this.plane, ...this.axes, this.#ticks);
+    this.look(ENVIRONMENTS[0]);
+  }
+
+  /** @param {{line: string, grid: number, text: string}} environment an entry of core/looks.js */
+  look({ line, grid, text }) {
+    const { uniforms } = this.plane.material;
+    uniforms.line.value.set(line).convertLinearToSRGB(); // this shader writes to the screen without converting
+    uniforms.strength.value = grid;
+    this.#text = text;
+    this.#spacing = 0; // paint the numbers again before the next drawing
   }
 
   /** Match the grid to the current zoom. Tick texts are rebuilt only when the spacing changes. */
@@ -94,7 +108,7 @@ export class Grid extends Group {
         const text = isName ? name : String(Number((i * step).toPrecision(6))).replace('-', '−');
         const tick = new TextSprite(text, {
           font: isName ? '16px Inter, sans-serif' : '12px Inter, sans-serif',
-          color: isName ? color : '#9aa1aa', offset: axis === 2 ? [-14, 0] : [0, 12],
+          color: isName ? color : this.#text, offset: axis === 2 ? [-14, 0] : [0, 12],
         });
         tick.position.setComponent(axis, i * step);
         this.#ticks.add(tick);
