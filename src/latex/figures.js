@@ -28,6 +28,8 @@ export const LOOKS = [['print', PRINT.name], ['screen', 'As in the app']];
 export class Figures extends Emitter {
   #list = new Map();
   #made = new Map(); // name -> { key, file }
+  /** Names that other files beside the text have already. */
+  taken = new Set();
 
   /** @param {{registry: object, painter: () => object, environment: () => object}} parts `painter` draws 3D scenes */
   constructor({ registry, painter, environment }) {
@@ -41,7 +43,7 @@ export class Figures extends Emitter {
   /** @param {Omit<Figure, 'name'>} figure @returns {string} the name it got */
   add(figure, stem = 'graph') {
     let number = 1;
-    while (this.#list.has(`${stem}-${number}`)) number++;
+    while (this.#list.has(`${stem}-${number}`) || this.taken.has(`${stem}-${number}`)) number++;
     const name = `${stem}-${number}`;
     this.#list.set(name, { look: 'print', shape: 0.75, ...figure, name });
     this.emit('change', null);

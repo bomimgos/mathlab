@@ -55,6 +55,7 @@ export class Commands {
     const command = all.find(({ id }) => this.enabled(id)) ?? all[0];
     if (!command) return;
     event.preventDefault();
+    this.ran?.(command.id);
     this.run(command.id);
   }
 }

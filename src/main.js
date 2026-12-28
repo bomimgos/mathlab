@@ -14,11 +14,14 @@ import * as linear from './modules/linear/index.js';
 import * as parameters from './modules/parameters/index.js';
 import * as plane from './modules/plane/index.js';
 import * as surfaces from './modules/surfaces/index.js';
+import { TEMPLATES } from './latex/templates.js';
+import { Desk } from './library/desk.js';
 import { nodeExamples } from './nodes/examples.js';
 import { useColors } from './render/colors.js';
 import { lightSurfaces } from './render/surface-view.js';
 import { createCalculatorTool } from './tools/calculator.js';
 import { createLatexTool } from './tools/latex.js';
+import { createLibraryTool } from './tools/library.js';
 import { createNodesTool } from './tools/nodes.js';
 import { createPlaneTool } from './tools/plane.js';
 import { createSpaceTool } from './tools/space.js';
@@ -77,9 +80,12 @@ const calculator = createCalculatorTool({
   insertTex: (text) => latex.insertTex(text),
 });
 const nodes = createNodesTool({ ...common, ...speaking('nodes'), insertTikz: (code) => { latex.insertTex(`\\begin{center}\n${code}\n\\end{center}`, ['graphicx', 'tikz']); shell.open('latex'); } });
+// The Mac app keeps texts and pages as files in a folder. A browser has no such folder, so there the Library tab is left out.
+const desktop = globalThis.mathlabDesktop ?? null;
+const desk = desktop && new Desk({ files: desktop.library, latex: () => latex, report });
 const source = { space, plane: flat };
 const latex = createLatexTool({
-  ...common, ...speaking('latex'),
+  ...common, ...speaking('latex'), desk,
   download: (...file) => common.download(...file),
   /** What a graph tab shows now, as a figure for the text. */
   capture(kind) {
@@ -97,6 +103,7 @@ const latex = createLatexTool({
   },
 });
 const tools = [space, flat, nodes, calculator, latex];
+if (desk) tools.push(createLibraryTool({ ...common, ...speaking('library'), files: desktop.library, desk, templates: TEMPLATES }));
 
 for (const tool of tools) shell.add(tool);
 const active = () => shell.active;
@@ -122,11 +129,12 @@ appearance.on('change', ({ name, before }) => {
 // Saving. Views and the text of other tools belong to the file but not to the undo history of the objects.
 const autosave = new Autosave('mathlab.document');
 const layout = new Autosave('mathlab.layout');
-const projectText = () => toText(doc, space.save?.(), Object.fromEntries(tools.filter((tool) => tool !== space).map((tool) => [tool.id, tool.save()])));
+const projectText = () => toText(doc, space.save?.(), Object.fromEntries(tools.filter((tool) => tool !== space).map((tool) => [tool.id, { ...tool.save(), ...(tool === latex && desk?.path && { document: desk.path }) }])));
 let saveTimer;
 let warned = false;
 let ready = false;
 function saveSoon() {
+  if (ready) desk?.changed();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 500);
 }
@@ -140,10 +148,11 @@ function saveNow() {
 }
 addEventListener('pagehide', saveNow);
 
-function open(text) {
+function open(text, session = false) {
   const { objects, view, tools: kept } = fromText(text, registry); // throws before anything is replaced
   doc.load(objects);
   for (const tool of tools) tool.open(tool === space ? view : kept[tool.id]);
+  desk?.adopt(kept.latex?.document, { session });
 }
 
 const readFile = (accept, use) => {
@@ -154,7 +163,7 @@ const readFile = (accept, use) => {
   input.click();
 };
 let previous = null; // the project before the last New or Open, in case that was a mistake
-const replaceProject = (text) => { const old = projectText(); open(text); previous = old; };
+const replaceProject = (text) => { desk?.flush(); const old = projectText(); open(text); previous = old; };
 
 // Commands.
 const chosen = () => active().selection?.id ?? null;
@@ -215,10 +224,10 @@ evaluator.on('evaluated', () => { shell.refresh(); saveSoon(); });
 shell.on('arranged', () => { shell.setStats(''); saveSoon(); });
 
 // Start with the last session, or with examples on the first visit.
-const firstVisit = () => { space.start(examples[0]); flat.start(plane.planeExamples[1]); nodes.start(nodeExamples[0]); };
+const firstVisit = () => { space.start(examples[0]); flat.start(plane.planeExamples[1]); nodes.start(nodeExamples[0]); desk?.adopt(null); };
 try {
   const saved = autosave.read();
-  if (saved) open(saved);
+  if (saved) open(saved, true);
   else firstVisit();
 } catch (error) {
   firstVisit();
@@ -230,3 +239,13 @@ let remembered = null;
 try { remembered = JSON.parse(layout.read()); } catch { /* start with one tab */ }
 shell.restore(remembered);
 ready = true;
+
+if (desktop) {
+  document.documentElement.dataset.desktop = '';
+  desktop.onFullScreen((on) => document.documentElement.classList.toggle('full-screen', on));
+  // A key can reach the page and the menu bar both. The command then runs once.
+  let last = { id: null, time: 0 };
+  commands.ran = (id) => { last = { id, time: performance.now() }; };
+  desktop.onCommand((id) => { if (last.id !== id || performance.now() - last.time > 150) commands.run(id); });
+  desktop.onClosing(async () => { saveNow(); await desk.flush(); });
+}
