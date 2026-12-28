@@ -52,6 +52,9 @@ export const ENVIRONMENTS = [
   { id: 'paper', name: 'Paper', top: '#f6f7f8', bottom: '#dde2e8', line: '#2c3947', grid: 1.6, text: '#4c5661', bright: true },
 ];
 
+/** Graphs for a printed page: dark lines on white, whatever the app itself looks like. */
+export const PRINT = { id: 'print', name: 'White, for print', top: '#ffffff', bottom: '#ffffff', line: '#2c3947', grid: 1.3, text: '#3a434d', bright: true, print: true };
+
 /** How surfaces are lit: light from everywhere, from the main lamp, from a second lamp, and the strength of highlights. */
 export const LIGHTS = [
   { id: 'studio', name: 'Studio', amounts: [0.16, 0.85, 0.18, 0.12] },

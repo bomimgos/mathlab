@@ -11,8 +11,9 @@ import { fileURLToPath } from 'node:url';
 const root = normalize(fileURLToPath(new URL('..', import.meta.url)));
 const port = Number(process.env.PORT ?? 8000);
 const types = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm', '.py': 'text/plain; charset=utf-8', '.zip': 'application/zip',
 };
 
 createServer(async (request, response) => {

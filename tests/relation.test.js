@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FormulaError, parse } from '../src/math/parser.js';
+import { FormulaError, freeNames, parse } from '../src/math/parser.js';
 import { factorial, Program } from '../src/math/program.js';
-import { definitionHead, parseRelation } from '../src/math/relation.js';
+import { definitionHead, parseRelation, renameInRelation } from '../src/math/relation.js';
 import { close } from './helpers.js';
 
 const kind = (source) => parseRelation(source).kind;
 const value = (source) => new Program([parse(source)], [], []).at([], [])[0][0];
+const value2 = (source, at) => new Program([parse(source, { known: new Set() })], [], Object.keys(at)).at([], Object.values(at))[0][0];
 
 test('a line of input is recognised by what stands alone in it', () => {
   const cases = {
@@ -59,4 +60,14 @@ test('absolute bars, factorials and the functions built from others', () => {
   close(factorial(-0.75), 3.625609908221908, 1e-12); // Γ(1/4)
   close(new Program([parse('x!')], ['x']).at([4], [], 1)[0][1], 24 * (25 / 12 - 0.5772156649015329), 1e-10);
   assert.throws(() => parse('max(1)'), /two or more/);
+});
+
+test('letters written together multiply, unless they are a name', () => {
+  assert.equal(kind('xy = 1'), 'region');
+  assert.equal(kind('speed = 2'), 'assign');
+  const names = (source, known) => { const { sides, tree } = parseRelation(source, { known }); return [...new Set((sides ?? [tree]).flatMap((each) => freeNames(each)))]; };
+  assert.deepEqual(names('x^2 + 3xy = ab', new Set()), ['x', 'y', 'a', 'b']);
+  assert.deepEqual(names('x^2 + 3xy = ab', new Set(['ab'])), ['x', 'y', 'ab']);
+  close(value2('xsin(pi)+2pix_1', { x: 1, x_1: 3 }), 6 * Math.PI, 1e-12);
+  assert.equal(renameInRelation('y = ab x + a', 'a', 'left', new Set(['left'])), 'y = left b x + left');
 });

@@ -78,6 +78,41 @@ export function openExample({ document, evaluator, selection, colors = STANDARD 
 
 const rewrite = (source, renamed, rename) => [...renamed].reduce((text, [from, to]) => rename(text, from, to), source);
 
+/** What a tool shows, by itself: its own objects and every shared parameter that they use. */
+export function partOf(document, evaluator, home) {
+  const { registry } = document;
+  const needed = new Set(document.all().filter(({ type }) => (registry.get(type).home ?? 'space') === home).map(({ id }) => id));
+  for (const id of needed) for (const used of evaluator.result(id)?.dependencies ?? []) needed.add(used); // a Set may grow while it is read
+  return document.all().filter(({ id }) => needed.has(id));
+}
+
+/** Replace what a tool shows with objects from elsewhere, such as a graph in a text. One undo brings the old ones back. */
+export function replacePart({ document, evaluator, selection }, objects, home, title) {
+  const { registry } = document;
+  document.transact(title, (edit) => {
+    for (const { id } of objectsOf(document, evaluator, home)) edit.remove(id);
+    const ids = new Map(), renamed = new Map(), waiting = [];
+    for (const { id, type, name, visible, props } of objects) {
+      const { symbol, props: specs } = registry.get(type);
+      const same = symbol && document.all().find((object) => object.type === type && object.name === name && JSON.stringify(object.props) === JSON.stringify(props));
+      if (same) { ids.set(id, same.id); continue; }
+      const free = uniqueName(document, name, { symbol });
+      if (symbol && free !== name) renamed.set(name, free);
+      const resolved = Object.fromEntries(Object.entries(props).map(([prop, given]) => {
+        const { kind } = specs[prop];
+        if (kind === 'ref' && given !== null && !ids.has(given)) waiting.push([id, prop, given]); // it comes later in the list
+        if (kind === 'ref') return [prop, ids.get(given) ?? given];
+        if (kind === 'expr') return [prop, rewrite(given, renamed, renameInSource)];
+        if (kind === 'relation') return [prop, rewrite(given, renamed, renameInRelation)];
+        return [prop, given];
+      }));
+      ids.set(id, edit.add({ type, name: free, visible, props: resolved }));
+    }
+    for (const [id, prop, given] of waiting) edit.setProps(ids.get(id), { [prop]: ids.get(given) ?? null });
+  });
+  selection.set(null);
+}
+
 /**
  * Turn a line such as a = 2 into the parameter a, in its place in the list. Returns the id of the parameter, or null
  * when the line is something else.

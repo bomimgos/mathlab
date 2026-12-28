@@ -7,6 +7,7 @@ import { Viewport } from '../render/viewport.js';
 import { formatNumber, h, mathText } from '../ui/dom.js';
 import { createInspector } from '../ui/inspector.js';
 import { createOutliner } from '../ui/outliner.js';
+import { figureShape } from './plane.js';
 
 const short = (x) => formatNumber(Number(x.toFixed(4)));
 
@@ -78,6 +79,7 @@ export function createSpaceTool({ parts, commands, examples, report, hover, stat
       if (rebuild) viewport.content.rebuild();
     },
     save: () => viewport.rig.save(),
+    frame: () => ({ shape: figureShape(pane), grid: viewport.grid.visible }),
     open(view) {
       selection.set(null);
       if (view) viewport.rig.restore(view); else viewport.frame();

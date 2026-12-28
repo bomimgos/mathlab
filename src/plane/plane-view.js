@@ -179,8 +179,9 @@ export class PlaneView extends Emitter {
   }
 
   #at(event) {
-    const box = this.canvas.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
+    // In a figure the whole view is scaled down, so the box on the screen is smaller than the size it draws at.
+    const box = this.canvas.getBoundingClientRect(), scale = this.#size.width / box.width || 1;
+    return { x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale };
   }
 
   #units({ x, y }) {

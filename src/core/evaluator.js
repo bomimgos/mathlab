@@ -21,6 +21,7 @@ import { Program } from '../math/program.js';
 import { applied, isApplied } from '../math/apply.js';
 import { definitionHead, mapRelation, parseRelation, relationLocals, relationTrees } from '../math/relation.js';
 import { Emitter } from './emitter.js';
+import { longNames } from './naming.js';
 
 const PARSE_CACHE_LIMIT = 2000;
 
@@ -31,7 +32,9 @@ export class Evaluator extends Emitter {
   #memory = new Map(); // id -> { inputs, value } of the last success, offered to compute() for reuse
   #parsed = new Map();
   #constants = new WeakMap();
-  #functions = new Set(); // names that people have defined as functions: they change how text is read
+  // Names that people have defined change how text is read: f(x) is no product, and nor is a long name such as speed.
+  #functions = new Set();
+  #known = new Set();
   #applied = new WeakMap(); // tree or relation -> { used, result }, with function formulas put in
 
   /** @param {import('./document.js').MathDocument} document */
@@ -44,10 +47,22 @@ export class Evaluator extends Emitter {
 
   result(id) { return this.results.get(id) ?? null; }
 
+  get functionNames() { return this.#functions; }
+
+  /** What every defined function stands for: name -> { inputs, tree }. */
+  callables() {
+    const found = {};
+    for (const { id } of this.document.all()) {
+      const name = this.#plans.get(id)?.defines, callable = this.results.get(id)?.callable;
+      if (name && callable) found[name] = callable;
+    }
+    return found;
+  }
+
   /** @param {Set<string>} edited ids that were added, removed or changed */
   update(edited) {
     const objects = this.document.all();
-    this.#findFunctions(objects);
+    this.#findNames(objects);
     const symbols = new Map(); // parameter name -> id; the first of two equal names wins
     for (const object of objects) {
       const name = this.registry.get(object.type).symbol ? object.name : this.#plan(object).defines;
@@ -97,7 +112,7 @@ export class Evaluator extends Emitter {
     const key = read === parse ? source : `=${source}`;
     let entry = this.#parsed.get(key);
     if (!entry) {
-      try { entry = { tree: read(source, { functions: this.#functions }) }; } catch (error) { entry = { error }; }
+      try { entry = { tree: read(source, { functions: this.#functions, ...(read !== parse && { known: this.#known }) }) }; } catch (error) { entry = { error }; }
       if (this.#parsed.size >= PARSE_CACHE_LIMIT) this.#parsed.clear();
       this.#parsed.set(key, entry);
     }
@@ -105,7 +120,7 @@ export class Evaluator extends Emitter {
   }
 
   /** Whether f(x) means a function or a product depends on every line at once, so a new name means reading all again. */
-  #findFunctions(objects) {
+  #findNames(objects) {
     const names = new Set();
     for (const { type, props } of objects) {
       for (const [prop, { kind }] of Object.entries(this.registry.get(type).props)) {
@@ -113,8 +128,11 @@ export class Evaluator extends Emitter {
         if (head) names.add(head.name);
       }
     }
-    if (names.size === this.#functions.size && [...names].every((name) => this.#functions.has(name))) return;
+    const known = longNames(this.document);
+    const same = (a, b) => a.size === b.size && [...a].every((name) => b.has(name));
+    if (same(names, this.#functions) && same(known, this.#known)) return;
     this.#functions = names;
+    this.#known = known;
     this.#parsed.clear();
     this.#plans.clear();
   }

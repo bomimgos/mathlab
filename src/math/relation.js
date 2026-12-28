@@ -16,7 +16,7 @@
  *   { kind: 'number',   tree }                     just a number
  * each with `conditions`: the { … } at the end of the line, as { sides, compares }.
  */
-import { FormulaError, freeNames, isBuiltinName, parse, tokenize } from './parser.js';
+import { FormulaError, freeNames, isBuiltinName, parse, splitName, tokenize } from './parser.js';
 
 /** Names with a meaning of their own in the plane. θ is written theta or θ. */
 export const PLANE_NAMES = Object.freeze(['x', 'y', 't', 'theta', 'r']);
@@ -94,8 +94,17 @@ export function definitionHead(source) {
   return { name: match[1], inputs, end: match[0].length };
 }
 
+/** The name in front of `=` in a = …. It may be a whole word, but xy = 1 is an equation about x and y. */
+function assignedName(source, known) {
+  const [, name] = /^\s*([A-Za-z_][A-Za-z_0-9]*)\s*=/.exec(source) ?? [];
+  if (!name || isBuiltinName(name) || PLANE_NAMES.includes(name)) return null;
+  return name.length > 1 && !known.has(name) && splitName(name, known).every((piece) => PLANE_NAMES.includes(piece)) ? null : name;
+}
+
 /** @param {string} source @param {object} [options] passed on to parse() */
-export function parseRelation(source, options) {
+export function parseRelation(source, { known = new Set(), ...rest } = {}) {
+  const assigned = assignedName(source, known);
+  const options = { ...rest, known: assigned ? new Set([...known, assigned]) : known };
   if (!source.trim()) throw new FormulaError('Enter an equation, a function or a point', 0);
   const { conditions, end } = readConditions(source, options);
 
@@ -159,8 +168,12 @@ export function mapRelation(relation, change) {
 }
 
 /** Rename an identifier inside a relation, keeping spacing and everything else as typed. */
-export const renameInRelation = (source, from, to) =>
-  source.replace(/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*/g, (token) => (token === from ? to : token));
+export const renameInRelation = (source, from, to, known = new Set([from])) =>
+  source.replace(/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*/g, (token) => {
+    if (token === from) return to;
+    const pieces = /^[A-Za-z_]/.test(token) ? splitName(token, known) : [token];
+    return pieces.includes(from) ? pieces.map((piece) => (piece === from ? to : piece)).join(' ') : token;
+  });
 
 /** The names a relation may use without anyone defining them. */
 export const relationLocals = (relation) => (relation.kind === 'define' ? relation.inputs : PLANE_NAMES);

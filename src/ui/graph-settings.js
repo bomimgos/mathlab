@@ -1,11 +1,20 @@
 /** What the 2D plane itself can be set to: its ranges, grid and axes. Shown while no object is selected. */
+import { freeNames, parse } from '../math/parser.js';
+import { Program } from '../math/program.js';
 import { h } from './dom.js';
 import { choiceField, formulaField, toggleField } from './fields.js';
 
 const RANGES = [['x0', 'x from'], ['x1', 'x to'], ['y0', 'y from'], ['y1', 'y to']];
 
-/** @param {import('../plane/plane-view.js').PlaneView} view @param {(text: string) => number} read turns 2pi into a number */
-export function createGraphSettings({ view, read, report }) {
+/** Turns 2pi into a number. */
+function read(text) {
+  const tree = parse(text), names = freeNames(tree);
+  if (names.length) throw new Error(`A range is a number, so “${names[0]}” cannot be used`);
+  return new Program([tree], [], []).at([], [])[0][0];
+}
+
+/** @param {{view: import('../plane/plane-view.js').PlaneView, report: (text: string) => void}} parts */
+export function createGraphSettings({ view, report }) {
   const fields = RANGES.map(([name, label]) => {
     let typed = null;
     const field = formulaField({

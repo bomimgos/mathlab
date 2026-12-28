@@ -1,17 +1,13 @@
 /** The 2D calculator as a tool: a list of lines to type in, the plane, and the commands that belong to them. */
-import { parse } from '../math/parser.js';
-import { Program } from '../math/program.js';
-import { freeNames } from '../math/parser.js';
-import { insertObject, lineToParameter, openExample } from '../core/insert.js';
+import { insertObject, openExample } from '../core/insert.js';
 import { Selection } from '../core/selection.js';
 import { landmarks } from '../modules/plane/expression-type.js';
 import { planeExamples } from '../modules/plane/index.js';
 import { PlaneView } from '../plane/plane-view.js';
 import { formatNumber, h } from '../ui/dom.js';
-import { expressionRows } from '../ui/expression-row.js';
+import { createExpressionList } from '../ui/expression-list.js';
 import { createGraphSettings } from '../ui/graph-settings.js';
 import { createInspector } from '../ui/inspector.js';
-import { createOutliner } from '../ui/outliner.js';
 
 const EXPRESSION = 'plane.expression';
 
@@ -21,12 +17,14 @@ export function formatPoint([x, y], unitsPerPixel) {
   return `(${[x, y].map((value) => formatNumber(Number(value.toFixed(digits)))).join(', ')})`;
 }
 
+/** Height divided by width of a pane, kept to what fits on a page. */
+export const figureShape = ({ clientWidth, clientHeight }) => (clientWidth && clientHeight ? Math.round(Math.max(0.5, Math.min(1, clientHeight / clientWidth)) * 100) / 100 : 0.75);
+
 export function createPlaneTool({ parts, commands, report, hover, changed }) {
   const { document: doc, evaluator, registry } = parts;
   const selection = new Selection(doc);
   const own = { document: doc, evaluator, selection, get colors() { return parts.colors; } };
   const defineParameter = parts.definer(own);
-  const attempt = (action) => { try { return action(); } catch (error) { report(error.message); return null; } };
 
   const pane = h('section', { class: 'plane-pane', 'aria-label': '2D graph' });
   const view = new PlaneView(pane, { document: doc, evaluator, landmarks, formatPoint });
@@ -35,31 +33,8 @@ export function createPlaneTool({ parts, commands, report, hover, changed }) {
     h('button', { type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => view.zoom(1 / 0.7) }, '−'),
     h('button', { type: 'button', title: 'Back to the start', 'aria-label': 'Back to the start', onclick: () => view.home() }, '⌂')));
 
-  // The list. Its last field is always empty: typing there makes a new line and carries on in it.
-  const commit = (id) => attempt(() => lineToParameter(own, id));
-  const rows = expressionRows({
-    ...own, defineParameter,
-    onLeave: (id) => { commit(id); },
-    onEnter: () => next.focus(), // leaving the line turns a = 2 into a slider
-  });
-  const next = h('input', { type: 'text', class: 'formula', 'aria-label': 'New line', placeholder: 'y = x^2, a = 1, (2, 3), …', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off' });
-  next.addEventListener('input', () => {
-    const { value } = next;
-    if (!value) return;
-    const at = next.selectionStart;
-    next.value = '';
-    const id = attempt(() => insertObject(own, EXPRESSION, { props: { line: value } }));
-    if (id) rows.focus(id, at);
-  });
-  next.addEventListener('focus', () => selection.set(null));
-  const footer = h('div', { class: 'expression new-line' }, h('span', { class: 'swatch-button blank' }, h('span', { class: 'swatch' })), next);
-
-  const read = (text) => {
-    const tree = parse(text), names = freeNames(tree);
-    if (names.length) throw new Error(`A range is a number, so “${names[0]}” cannot be used`);
-    return new Program([tree], [], []).at([], [])[0][0];
-  };
-  const settings = createGraphSettings({ view, read, report });
+  const lines = createExpressionList({ ...own, defineParameter, report });
+  const settings = createGraphSettings({ view, report });
   const surroundings = (id) => ({
     window: view.window,
     others: view.scene.shown().filter(({ object }) => object.id !== id).map(({ value }) => value.curve).filter(Boolean),
@@ -91,7 +66,7 @@ export function createPlaneTool({ parts, commands, report, hover, changed }) {
   const add = (group, list) => list.forEach((command) => commands.add({ group, tool: 'plane', ...command }));
   add('Add', registry.all().filter(({ type }) => registry.belongs(type, 'plane')).map(({ type, title }) => ({
     id: `plane.add.${type}`, title: type === EXPRESSION ? 'Expression, equation or point' : title,
-    run: () => (type === EXPRESSION ? next.focus() : insertObject(own, type)),
+    run: () => (type === EXPRESSION ? lines.focus() : insertObject(own, type)),
   })));
   add('Examples', planeExamples.map((example) => ({ id: `plane.example.${example.title}`, title: example.title, about: example.about, run: () => start(example) })));
   const toggle = (name, id, title, on, off) => ({ id, title, checked: () => view.options[name] === on, run: () => { view.setOption(name, view.options[name] === on ? off : on); settings.update(); } });
@@ -108,11 +83,13 @@ export function createPlaneTool({ parts, commands, report, hover, changed }) {
 
   return {
     id: 'plane', title: '2D', pane, selection, view, start,
-    left: [createOutliner({ ...own, defineParameter, home: 'plane', rows: { [EXPRESSION]: rows.row }, footer, hint: 'Type an equation, a function or a point below, or open an example.' }), inspector.readings],
+    left: [lines.element, inspector.readings],
     right: inspector.element,
     onShown: () => view.invalidate(),
     setLook: (appearance) => view.setLook(appearance.get('environment')),
     save: () => view.save(),
+    /** The proportions of the pane, for a figure. */
+    frame: () => ({ shape: figureShape(pane) }),
     open(saved) { selection.set(null); view.restore(saved); settings.update(); },
     /** Add a line from another tool, and show it. */
     addLine(line) { const id = insertObject(own, EXPRESSION, { props: { line } }); view.invalidate(); return id; },

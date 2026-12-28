@@ -100,6 +100,27 @@ export function tokenize(source) {
   return tokens;
 }
 
+/** Split letters written together: xy is x, y and 2pix is 2, pi, x, but a name that somebody defined stays whole. */
+export function splitName(name, known, functions = NONE) {
+  const means = (text) => isBuiltinName(text) || text === 'theta' || known.has(text) || functions.has(text);
+  const pieces = [];
+  for (let rest = name; rest;) {
+    let length = rest.length;
+    while (length > 1 && !means(rest.slice(0, length))) length--;
+    // A single letter keeps the index after it, as in x_1 and x1.
+    const piece = length > 1 ? rest.slice(0, length) : /^.(?:_[A-Za-z0-9]+|\d+)?/.exec(rest)[0];
+    pieces.push(piece);
+    rest = rest.slice(piece.length);
+  }
+  return pieces;
+}
+
+function separate(token, known, functions) {
+  if (token.end - token.start !== token.value.length) return [token]; // a Greek letter typed as one
+  let at = token.start;
+  return splitName(token.value, known, functions).map((value) => ({ kind: 'name', value, start: at, end: (at += value.length) }));
+}
+
 /**
  * Binding powers. Unary minus sits between multiplication and power, so -x^2 means -(x^2), the usual
  * convention. Power is right-associative: 2^3^2 = 2^(3^2).
@@ -119,10 +140,12 @@ const IMPLICIT = BINARY['*']; // 2u, 3sin(v), (a+b)(a-b)
  * @param {string} source
  * @param {{functions?: Set<string>, shorthands?: boolean}} [options] `functions` holds the names a person has defined as
  *   functions: f(x) is a value of f when f is one of them, and f times x otherwise. With `shorthands` set, functions
- *   such as sec stay in the tree, for showing a formula as it was typed.
+ *   such as sec stay in the tree, for showing a formula as it was typed. With `known` set, xy means x times y unless
+ *   there is something called xy; `known` holds the longer names that people have defined.
  */
-export function parse(source, { functions = NONE, shorthands = false } = {}) {
-  const tokens = tokenize(source);
+export function parse(source, { functions = NONE, shorthands = false, known = null } = {}) {
+  const typed = tokenize(source);
+  const tokens = known ? typed.flatMap((token) => (token.kind === 'name' ? separate(token, known, functions) : [token])) : typed;
   let index = 0;
   let depth = 0;
   let bars = 0; // how many |…| are open

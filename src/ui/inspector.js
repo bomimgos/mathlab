@@ -14,7 +14,7 @@ import { choiceField, colorField, describeProblem, formulaField, numberField, to
  * @param {{idle?: HTMLElement, surroundings?: () => object, commands?: object}} options `idle` is shown while nothing is
  *   selected, and `surroundings` is handed to readouts that depend on more than the value, such as the window of a graph
  */
-export function createInspector({ document: doc, evaluator, selection, defineParameter, commands, report, idle, surroundings }) {
+export function createInspector({ document: doc, evaluator, selection, defineParameter, commands, duplicate = true, report, idle, surroundings }) {
   const element = h('div', { class: 'inspector-body' });
   const readings = h('div', { class: 'readings' });
   let editor = null;
@@ -80,7 +80,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
       h('header', {}, h('span', { class: 'kind' }, definition.title), definition.describe ? null : nameInput), problem,
       ...[...groups].map(([title, members]) => section(title, members)),
       commands && h('div', { class: 'actions' },
-        h('button', { type: 'button', onclick: () => commands.run('object.duplicate') }, 'Duplicate'),
+        duplicate && h('button', { type: 'button', onclick: () => commands.run('object.duplicate') }, 'Duplicate'),
         h('button', { type: 'button', onclick: () => commands.run('object.delete') }, 'Delete')),
     ].filter(Boolean));
 

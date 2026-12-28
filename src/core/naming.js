@@ -42,6 +42,7 @@ export function nextSymbol(document) {
 
 /** Rename an object. For a parameter, formulas that use it are rewritten in the same undo step. */
 export function renameObject(document, id, name) {
+  const known = longNames(document);
   const object = document.get(id);
   const { symbol } = document.registry.get(object.type);
   const problem = nameProblem(document, name, { symbol, except: id });
@@ -53,8 +54,8 @@ export function renameObject(document, id, name) {
         for (const [prop, spec] of Object.entries(document.registry.get(other.type).props)) {
           if (spec.kind === 'expr' && uses(other.props[prop], object.name, spec.locals)) {
             patch[prop] = renameInSource(other.props[prop], object.name, name);
-          } else if (spec.kind === 'relation' && usedInRelation(other.props[prop], object.name)) {
-            patch[prop] = renameInRelation(other.props[prop], object.name, name);
+          } else if (spec.kind === 'relation' && usedInRelation(other.props[prop], object.name, known)) {
+            patch[prop] = renameInRelation(other.props[prop], object.name, name, known);
           }
         }
         edit.setProps(other.id, patch);
@@ -68,9 +69,12 @@ function uses(source, name, locals) {
   try { return freeNames(parse(source), locals).includes(name); } catch { return false; }
 }
 
-function usedInRelation(source, name) {
+/** Names of more than one letter, which decide whether letters written together are one name or a product. */
+export const longNames = (document) => new Set(document.all().filter(({ type, name }) => name.length > 1 && document.registry.get(type).symbol).map(({ name }) => name));
+
+function usedInRelation(source, name, known) {
   try {
-    const relation = parseRelation(source);
+    const relation = parseRelation(source, { known });
     return relationTrees(relation).some((tree) => freeNames(tree, relationLocals(relation)).includes(name));
   } catch { return false; }
 }

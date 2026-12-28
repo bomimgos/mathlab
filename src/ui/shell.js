@@ -1,7 +1,7 @@
 /**
  * The window: a bar with tabs and menus, the panes of the tools in the middle, their panels at the sides, and a status line.
  *
- * A tool is { id, title, pane, left, right?, groups?, onShown?, onArranged? }. In One mode the chosen tool fills the
+ * A tool is { id, title, pane, left, leftTitle?, right?, onShown?, onArranged? }. In One mode the chosen tool fills the
  * middle. In Split there are two panes side by side, and the tabs choose the tool of the active one. The panels always
  * belong to the active tool. Every pane stays in the page all the time, hidden or not, so that changing tabs neither
  * loses a scroll position nor starts a 3D view again.
@@ -38,19 +38,23 @@ export class Shell extends Emitter {
     this.coverHead = h('header', { class: 'pane-head cover-head', hidden: true });
 
     const button = (id, text, extra = {}) => h('button', { type: 'button', 'data-command': id, onclick: () => commands.run(id), ...extra }, text);
+    // Present in tabs whose picture can go into the text.
+    this.send = h('button', { type: 'button', class: 'send', onclick: () => commands.run(`${this.active.id}.insert`) }, 'Insert in LaTeX');
     this.header = h('header', { class: 'topbar' },
       h('h1', {}, 'MathLab'), this.tabs, this.modes,
-      h('nav', { 'aria-label': 'Menus' }, ['File', 'Add', 'Examples', 'View'].flatMap((title) => this.#menu(title))),
-      h('div', { class: 'tools' }, button('edit.undo', 'Undo'), button('edit.redo', 'Redo'),
+      h('nav', { 'aria-label': 'Menus' }, ['File', 'Add', 'Examples', 'View', 'Text'].flatMap((title) => this.#menu(title))),
+      h('div', { class: 'tools' }, this.send, button('edit.undo', 'Undo'), button('edit.redo', 'Redo'),
         button('view.appearance', 'Appearance', { class: 'wide' }), button('app.commands', 'Search', { class: 'search' })));
+    this.leftButton = button('view.objects', 'Objects', { class: 'narrow' });
+    this.rightButton = button('view.properties', 'Properties', { class: 'narrow' });
     const footer = h('footer', { class: 'status' },
-      button('view.objects', 'Objects', { class: 'narrow' }), button('view.properties', 'Properties', { class: 'narrow' }),
+      this.leftButton, this.rightButton,
       this.hover, this.message, this.stats);
     this.stage.append(...this.heads, this.divider, this.coverHead);
     root.append(this.stage, this.header, this.left, this.right, footer, ...floating);
     this.#resizing();
     // On a small screen there is room for one tool at a time.
-    narrow.addEventListener('change', () => this.arrange());
+    narrow.addEventListener('change', () => { this.uncover(); this.arrange(); });
   }
 
   add(tool) {
@@ -174,6 +178,7 @@ export class Shell extends Emitter {
       const wanted = [content ?? []].flat();
       if (wanted.length !== side.children.length || wanted.some((element, i) => side.children[i] !== element)) side.replaceChildren(...wanted);
     }
+    this.leftButton.textContent = active.leftTitle ?? 'Objects';
     for (const tab of this.tabs.children) {
       tab.ariaSelected = String(tab.dataset.tool === active.id);
       tab.classList.toggle('shown', split && panes.includes(tab.dataset.tool));
@@ -246,6 +251,7 @@ export class Shell extends Emitter {
   }
 
   refresh() {
+    if (!this.active) return; // the tools are still being made
     const { commands } = this;
     for (const element of this.root.querySelectorAll(':scope > header [data-command]')) {
       const command = commands.get(element.dataset.command);
@@ -253,6 +259,8 @@ export class Shell extends Emitter {
       element.disabled = !commands.enabled(command.id);
       element.title = [command.describe?.() ?? command.title, shortcutText(command)].filter(Boolean).join('  ');
     }
+    this.send.hidden = !commands.get(`${this.active.id}.insert`);
+    this.rightButton.hidden = !this.active.right;
     for (const opener of this.header.querySelectorAll('[data-menu]')) {
       opener.hidden = !commands.all().some((command) => command.group === opener.dataset.menu && commands.applies(command));
     }

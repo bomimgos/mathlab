@@ -2,7 +2,7 @@
 import { Appearance, recolor } from './core/appearance.js';
 import { MathDocument } from './core/document.js';
 import { Evaluator } from './core/evaluator.js';
-import { insertObject, objectsOf } from './core/insert.js';
+import { insertObject, objectsOf, partOf, replacePart } from './core/insert.js';
 import { uniqueName } from './core/naming.js';
 import { Registry } from './core/registry.js';
 import { Autosave, fromText, toText } from './core/storage.js';
@@ -16,6 +16,8 @@ import * as plane from './modules/plane/index.js';
 import * as surfaces from './modules/surfaces/index.js';
 import { useColors } from './render/colors.js';
 import { lightSurfaces } from './render/surface-view.js';
+import { createCalculatorTool } from './tools/calculator.js';
+import { createLatexTool } from './tools/latex.js';
 import { createPlaneTool } from './tools/plane.js';
 import { createSpaceTool } from './tools/space.js';
 import { createAppearanceWindow } from './ui/appearance.js';
@@ -54,13 +56,43 @@ const parts = {
   },
 };
 const common = { parts, commands, appearance, report, shell, changed: () => saveSoon() };
-const speaking = (id) => ({ hover: (text) => { if (shell.active.id === id || text) shell.setHover(text); }, stats: (from, text) => shell.setStats(shell.active.id === from ? text : '') });
+const speaking = (id) => ({
+  hover: (text) => { if (shell.active?.id === id || text) shell.setHover(text); },
+  stats: (from, text) => { if (shell.active) shell.setStats(shell.active.id === from ? text : ''); }, // tools speak before the shell has them
+});
 
 // The numbers along the axes are painted, so their typeface has to be there first.
 await document.fonts.load('12px Inter').catch(() => {});
 const space = createSpaceTool({ ...common, ...speaking('space'), examples });
 const flat = createPlaneTool({ ...common, ...speaking('plane') });
-const tools = [space, flat];
+const calculator = createCalculatorTool({
+  ...common,
+  /** Draw lines from another tool in the 2D calculator and go there. */
+  plot(lines) {
+    for (const line of lines) flat.addLine(line);
+    shell.open('plane');
+  },
+  insertTex: (text) => latex.insertTex(text),
+});
+const source = { space, plane: flat };
+const latex = createLatexTool({
+  ...common, ...speaking('latex'),
+  download: (...file) => common.download(...file),
+  /** What a graph tab shows now, as a figure for the text. */
+  capture(kind) {
+    const objects = partOf(doc, evaluator, kind);
+    if (!objects.some(({ visible, type }) => visible && (registry.get(type).home ?? 'space') === kind) || !source[kind].save) return null;
+    return { objects, view: source[kind].save(), ...source[kind].frame() };
+  },
+  /** The way back: put the objects of a figure in their tab. */
+  openIn(kind, { objects, view }) {
+    replacePart({ document: doc, evaluator, selection: source[kind].selection }, objects, kind, 'Open graph');
+    source[kind].open(view);
+    shell.open(kind);
+  },
+});
+const tools = [space, flat, calculator, latex];
+
 for (const tool of tools) shell.add(tool);
 const active = () => shell.active;
 
@@ -152,6 +184,7 @@ add('Edit', [
   },
   { id: 'object.deselect', title: 'Clear selection', keys: ['Escape'], enabled: () => chosen() !== null, run: () => active().selection.set(null) },
 ]);
+add('Add', ['space', 'plane'].map((kind) => ({ id: `${kind}.insert`, tool: kind, title: 'Insert in LaTeX', about: 'Puts this graph into the text, below the last one', keys: ['L'], run: () => latex.insertGraph(kind) })));
 add('View', [
   ...tools.map(({ id, title }) => ({ id: `tab.${id}`, title: `Go to ${title}`, group: 'Tabs', run: () => shell.open(id) })),
   { id: 'view.split', title: 'Split in two halves', checked: () => shell.split, keys: ['Mod+\\'], run: () => shell.setSplit(!shell.split) },
