@@ -50,7 +50,18 @@ export const ENVIRONMENTS = [
   { id: 'dusk', name: 'Dusk', top: '#4b2c56', bottom: '#17121d', line: '#f0c8dc', grid: 1.1, text: '#c2aebc', bright: false },
   { id: 'blueprint', name: 'Blueprint', top: '#174a7c', bottom: '#103a64', line: '#cfe6ff', grid: 1.8, text: '#c3dbf2', bright: false },
   { id: 'paper', name: 'Paper', top: '#f6f7f8', bottom: '#dde2e8', line: '#2c3947', grid: 1.6, text: '#4c5661', bright: true },
+  { id: 'white', name: 'White', top: '#ffffff', bottom: '#ffffff', line: '#2c3947', grid: 1.3, text: '#4c5661', bright: true },
 ];
+
+/** The colours of the app itself, which styles.css holds under these ids. `environment` is the background that belongs to it. */
+export const THEMES = [
+  { id: 'gray', name: 'Gray', environment: 'slate' },
+  { id: 'black', name: 'Black', environment: 'black' },
+  { id: 'white', name: 'White', environment: 'white' },
+];
+
+/** Graphs for a printed page: dark lines on white, whatever the app itself looks like. */
+export const PRINT = { id: 'print', name: 'White, for print', top: '#ffffff', bottom: '#ffffff', line: '#2c3947', grid: 1.3, text: '#3a434d', bright: true, print: true };
 
 /** How surfaces are lit: light from everywhere, from the main lamp, from a second lamp, and the strength of highlights. */
 export const LIGHTS = [

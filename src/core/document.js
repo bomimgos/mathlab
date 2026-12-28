@@ -70,12 +70,12 @@ export class MathDocument extends Emitter {
 
   /** The operations available inside a transaction. */
   edit = Object.freeze({
-    add: ({ type, name, props, visible = true, id }) => {
+    add: ({ type, name, props, visible = true, id, index = this.#order.length }) => {
       const record = this.#freeze({
         id: id ?? this.#freshId(), type, name, visible, props: this.registry.completeProps(type, props),
       });
       if (this.#objects.has(record.id)) throw new Error(`Object ${record.id} already exists`);
-      this.#change(record.id, record, this.#order.length);
+      this.#change(record.id, record, index);
       return record.id;
     },
     remove: (id) => {

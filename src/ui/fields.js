@@ -6,12 +6,12 @@ import { h, mathText } from './dom.js';
  * reports errors by itself. Text that is not a formula, such as a list of edges, is edited the same way.
  * All typing until the field loses focus is one undo step.
  */
-export function formulaField({ label, prefix, onInput, onDone, onDefine }) {
+export function formulaField({ label, prefix, onInput, onDone, onDefine, onEnter }) {
   const input = h('input', {
     type: 'text', class: 'formula', 'aria-label': label, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off',
     oninput: () => onInput(input.value),
     onblur: onDone,
-    onkeydown: (event) => { if (event.key === 'Enter') input.blur(); },
+    onkeydown: (event) => { if (event.key === 'Enter') (onEnter ?? (() => input.blur()))(); },
   });
   const problem = h('div', { class: 'problem', role: 'status' });
   const element = h('div', { class: 'field formula-field' }, h('label', {}, h('span', {}, mathText(prefix ?? label)), input), problem);
@@ -76,7 +76,7 @@ export function colorField({ label, onInput, onDone }) {
 }
 
 /** @param {{options: () => [string, string][]}} config choices are read again on every update */
-export function choiceField({ label, options, onChange, empty }) {
+export function choiceField({ label, options, onChange, empty, optional }) {
   const select = h('select', { onchange: () => onChange(select.value === '' ? null : select.value) });
   let known;
   return {
@@ -84,7 +84,7 @@ export function choiceField({ label, options, onChange, empty }) {
     update(value) {
       const list = options();
       const missing = value !== null && !list.some(([option]) => option === value);
-      const all = [...(value === null || !list.length ? [['', empty]] : []), ...(missing ? [[value, 'Deleted object']] : []), ...list];
+      const all = [...(optional || value === null || !list.length ? [['', empty]] : []), ...(missing ? [[value, 'Deleted object']] : []), ...list];
       const key = JSON.stringify(all);
       if (key !== known) select.replaceChildren(...all.map(([option, text]) => h('option', { value: option }, text)));
       known = key;

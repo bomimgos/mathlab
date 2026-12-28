@@ -10,7 +10,11 @@ import { formatValue, h, mathText } from './dom.js';
 import { typeset } from './formula.js';
 import { choiceField, colorField, describeProblem, formulaField, numberField, toggleField } from './fields.js';
 
-export function createInspector({ document: doc, evaluator, selection, defineParameter, commands, report }) {
+/**
+ * @param {{idle?: HTMLElement, surroundings?: () => object, commands?: object}} options `idle` is shown while nothing is
+ *   selected, and `surroundings` is handed to readouts that depend on more than the value, such as the window of a graph
+ */
+export function createInspector({ document: doc, evaluator, selection, defineParameter, commands, duplicate = true, report, idle, surroundings }) {
   const element = h('div', { class: 'inspector-body' });
   const readings = h('div', { class: 'readings' });
   let editor = null;
@@ -31,14 +35,15 @@ export function createInspector({ document: doc, evaluator, selection, definePar
           label, prefix: spec.locals ? `${label}(${spec.locals.join(', ')}) =` : label,
           onInput: (text) => set(prop, text, true), onDone: done, onDefine: defineParameter,
         });
+        case 'relation': return formulaField({ label, onInput: (text) => set(prop, text, true), onDone: done, onDefine: defineParameter });
         case 'text': return formulaField({ label, onInput: (text) => set(prop, text, true), onDone: done });
         case 'number': return numberField({ label, spec, onChange: (value) => set(prop, value) });
         case 'bool': return toggleField({ label, onChange: (value) => set(prop, value) });
         case 'color': return colorField({ label, onInput: (value) => set(prop, value, true), onDone: done });
         case 'enum': return choiceField({ label, options: () => spec.options, onChange: (value) => set(prop, value) });
         case 'ref': return choiceField({
-          label, empty: 'None',
-          options: () => doc.all().filter((other) => other.id !== id && doc.registry.get(other.type).valueKind === spec.accepts).map((other) => [other.id, other.name]),
+          label, empty: spec.none ?? 'None', optional: spec.optional,
+          options: () => doc.all().filter((other) => other.id !== id && doc.registry.get(other.type).valueKind === spec.accepts).map((other) => [other.id, doc.registry.label(other)]),
           onChange: (value) => set(prop, value),
         });
         default: throw new Error(`No editor for ${spec.kind}`);
@@ -71,13 +76,13 @@ export function createInspector({ document: doc, evaluator, selection, definePar
       return row;
     }
 
-    element.replaceChildren(
-      h('header', {}, h('span', { class: 'kind' }, definition.title), nameInput), problem,
+    element.replaceChildren(...[
+      h('header', {}, h('span', { class: 'kind' }, definition.title), definition.describe ? null : nameInput), problem,
       ...[...groups].map(([title, members]) => section(title, members)),
-      h('div', { class: 'actions' },
-        h('button', { type: 'button', onclick: () => commands.run('object.duplicate') }, 'Duplicate'),
+      commands && h('div', { class: 'actions' },
+        duplicate && h('button', { type: 'button', onclick: () => commands.run('object.duplicate') }, 'Duplicate'),
         h('button', { type: 'button', onclick: () => commands.run('object.delete') }, 'Delete')),
-    );
+    ].filter(Boolean));
 
     return {
       id,
@@ -89,7 +94,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
         for (const { prop, element: field } of fields) field.hidden = used[prop] === false;
         for (const { prop, update } of fields) update(current.props[prop], error?.prop === prop ? error : null);
         // A matrix entry is too narrow for a message, so its errors are shown at the top too.
-        const attached = fields.find(({ prop, spec }) => error?.prop === prop && (spec.kind === 'expr' || spec.kind === 'text'));
+        const attached = fields.find(({ prop, spec }) => error?.prop === prop && (['expr', 'relation', 'text'].includes(spec.kind)));
         const general = error && (!attached || attached.spec.columns);
         problem.replaceChildren(...(general ? describeProblem(error, attached ? current.props[error.prop] : '', defineParameter) : []));
       },
@@ -99,7 +104,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
         readings.hidden = !definition.readouts;
         if (!definition.readouts) return;
         const { value } = evaluator.result(id);
-        const readouts = value === null ? [] : definition.readouts(value);
+        const readouts = value === null ? [] : definition.readouts(value, surroundings?.(id));
         readings.hidden = !readouts.length;
         if (rows.length !== readouts.length) {
           rows = readouts.map(readoutRow);
@@ -125,7 +130,7 @@ export function createInspector({ document: doc, evaluator, selection, definePar
     if (id === null) {
       editor = null;
       readings.replaceChildren();
-      element.replaceChildren(h('p', { class: 'empty' }, 'Select an object to edit it.'));
+      element.replaceChildren(idle ?? h('p', { class: 'empty' }, 'Select an object to edit it.'));
       return;
     }
     editor = build(id);
@@ -151,5 +156,5 @@ export function createInspector({ document: doc, evaluator, selection, definePar
     readSoon();
   });
   show(selection.id);
-  return { element, readings };
+  return { element, readings, readSoon };
 }

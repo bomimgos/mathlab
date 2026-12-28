@@ -14,21 +14,27 @@
  * @property {(inputs: object, previous: {inputs: object, value: any} | null) => any} compute
  *   Pure. Throws an Error with a readable message when the mathematics has no answer.
  * @property {(context: object) => object} [createView]  see render/scene-sync.js
+ * @property {(context: object) => object[]} [picture]   see plane/scene.js
+ * @property {(props: object) => string} [describe]  what to call an object that shows what it is better than a name
+ *   would, such as y = x^2; it is not offered a name to edit
  * @property {(props: object) => Record<string, boolean>} [uses]  properties marked false have no effect at
  *   the moment, and the inspector hides them
+ * @property {'plane'|'shared'} [home]  the tool that lists it: the 3D scene unless this says otherwise
  * @property {(value: any) => Readout[]} [readouts]
  * @property {string} [readoutTitle]
  *
  * @typedef {object} PropertySpec
- * @property {'expr'|'text'|'number'|'bool'|'enum'|'color'|'ref'} kind
+ * @property {'expr'|'relation'|'text'|'number'|'bool'|'enum'|'color'|'ref'} kind
  * @property {string} label
  * @property {any} default
  * @property {string} [group]     inspector section
  * @property {number} [columns]   lay this property's group out as a grid without labels, for matrices
  * @property {boolean} [display]  affects drawing only, so changing it never recomputes anything
  * @property {string[]} [locals]  expr: variables of the formula. Without locals it must be one number.
+ *   A 'relation' is a line of 2D graphing input, read by math/relation.js; f(x) = ... in one defines a function.
  *   A 'text' reaches compute as it was typed.
  * @property {string} [accepts]   ref: the value kind it needs
+ * @property {boolean} [optional] ref: nothing is an answer too, shown as `none`
  * @property {number} [min] @property {number} [max] @property {number} [step] @property {boolean} [integer]
  * @property {[string, string][]} [options]  enum: [value, label] pairs
  *
@@ -42,6 +48,10 @@ export const RESERVED_NAMES = Object.freeze(['u', 'v', 'w', 'x', 'y', 'z', 't'])
 /** Each kind returns the value to store, or throws. Used for edits and for files alike. */
 const CHECKS = {
   expr(value) {
+    if (typeof value !== 'string') throw new Error('must be text');
+    return value;
+  },
+  relation(value) {
     if (typeof value !== 'string') throw new Error('must be text');
     return value;
   },
@@ -96,6 +106,12 @@ export class Registry {
   }
 
   all() { return [...this.#types.values()]; }
+
+  /** Whether a tool lists objects of this type. Shared types are listed by all tools that have a list. */
+  belongs(type, home) { return [home, 'shared'].includes(this.get(type).home ?? 'space'); }
+
+  /** What to call an object in lists. */
+  label({ type, name, props }) { return this.get(type).describe?.(props) || name; }
 
   /** Fill in defaults and check every property. Unknown properties are an error, not silently kept. */
   completeProps(type, given = {}) {

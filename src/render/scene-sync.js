@@ -22,10 +22,19 @@ export class SceneSync {
       pick: (id, raycaster) => this.#views.get(id)?.view.pick?.(raycaster, this.pixelSize) ?? null,
     };
     this.pixelSize = () => 1;
-    evaluator.on('evaluated', ({ changed, edited }) => {
+    this.stop = evaluator.on('evaluated', ({ changed, edited }) => {
       for (const id of new Set([...edited, ...changed])) this.#sync(id);
       invalidate();
     });
+    // The document may have been loaded before there was anything to draw it.
+    for (const { id } of document.all()) if (evaluator.result(id)) this.#sync(id);
+  }
+
+  /** Remove everything from the scene and stop listening. */
+  dispose() {
+    this.stop();
+    for (const { view } of this.#views.values()) { this.scene.remove(view.object3D); view.dispose(); }
+    this.#views.clear();
   }
 
   view(id) { return this.#views.get(id)?.view ?? null; }

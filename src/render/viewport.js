@@ -24,6 +24,7 @@ export class Viewport extends Emitter {
   #scheduled = false;
   #lastTime = 0;
   #size = { width: 1, height: 1 };
+  #environment = null;
 
   /** @param {HTMLElement} container @param {(text: string) => Node} formatLabel */
   constructor(container, formatLabel) {
@@ -66,8 +67,9 @@ export class Viewport extends Emitter {
     style.setProperty('--sky', environment.top);
     style.setProperty('--floor', environment.bottom);
     classList.toggle('bright', environment.bright);
+    classList.toggle('print', environment.print === true);
+    this.#environment = environment;
     this.grid.look(environment);
-    inkFor(environment.bright);
     this.invalidate();
   }
 
@@ -88,6 +90,30 @@ export class Viewport extends Emitter {
       this.rig.frame(sphere.center, sphere.radius);
     }
     this.invalidate();
+  }
+
+  /** Paint the view at any size, with its background and labels. `ratio` is how many pixels one unit of the size gets. */
+  snapshot({ width, height, ratio }) {
+    this.#size = { width, height };
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+    this.rig.resize(width, height);
+    this.rig.update(Infinity);
+    this.#draw();
+    const canvas = document.createElement('canvas');
+    canvas.width = this.canvas.width;
+    canvas.height = this.canvas.height;
+    const context = canvas.getContext('2d');
+    context.scale(ratio, ratio);
+    const ground = context.createLinearGradient(0, 0, 0, height);
+    ground.addColorStop(0, this.#environment.top);
+    ground.addColorStop(1, this.#environment.bottom);
+    context.fillStyle = ground;
+    context.fillRect(0, 0, width, height);
+    context.drawImage(this.canvas, 0, 0, width, height); // before the browser clears what WebGL drew
+    this.labels.paint(context, this.rig.camera, width, height, this.#environment);
+    this.#resize();
+    return canvas;
   }
 
   #resize() {
@@ -114,6 +140,7 @@ export class Viewport extends Emitter {
 
   #draw() {
     const pixelSize = (point) => this.rig.pixelSize(point);
+    inkFor(this.#environment.bright); // shared by all viewports, so each says it before it draws
     if (this.grid.visible) this.grid.frame(this.rig);
     this.content?.frame(pixelSize);
     this.renderer.render(this.scene, this.rig.camera);
@@ -128,8 +155,8 @@ export class Viewport extends Emitter {
   }
 
   #position(event) {
-    const box = this.canvas.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
+    const box = this.canvas.getBoundingClientRect(), scale = this.#size.width / box.width || 1; // see PlaneView
+    return { x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale };
   }
 
   /** Runs at most once per drawn frame, however fast the pointer reports movement. */

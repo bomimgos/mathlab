@@ -6,15 +6,22 @@
  * object is recomputed only if it changed or something it uses produced a new value. This is how a
  * spreadsheet works, and it is why dragging one slider does not rebuild unrelated surfaces.
  *
+ * A line such as f(x) = x^2 + a defines a function. Where another formula uses f(3), the formula of f is put in its place
+ * before anything is computed, so nothing further on has to know that functions exist.
+ *
  * @typedef {object} Result
  * @property {any} value              null when there is an error
  * @property {{message: string, prop?: string, position?: number, unknownName?: string} | null} error
  * @property {string[]} dependencies  object ids
+ * @property {{inputs: string[], tree: object, parameters: object}} [callable]  set for an object that defines a function
  * @property {boolean} [cyclic]       on a cycle, or using something that is; never reused once the cycle is gone
  */
 import { FormulaError, freeNames, parse } from '../math/parser.js';
 import { Program } from '../math/program.js';
+import { applied, isApplied } from '../math/apply.js';
+import { definitionHead, mapRelation, parseRelation, relationLocals, relationTrees } from '../math/relation.js';
 import { Emitter } from './emitter.js';
+import { longNames } from './naming.js';
 
 const PARSE_CACHE_LIMIT = 2000;
 
@@ -25,6 +32,10 @@ export class Evaluator extends Emitter {
   #memory = new Map(); // id -> { inputs, value } of the last success, offered to compute() for reuse
   #parsed = new Map();
   #constants = new WeakMap();
+  // Names that people have defined change how text is read: f(x) is no product, and nor is a long name such as speed.
+  #functions = new Set();
+  #known = new Set();
+  #applied = new WeakMap(); // tree or relation -> { used, result }, with function formulas put in
 
   /** @param {import('./document.js').MathDocument} document */
   constructor(document) {
@@ -36,12 +47,26 @@ export class Evaluator extends Emitter {
 
   result(id) { return this.results.get(id) ?? null; }
 
+  get functionNames() { return this.#functions; }
+
+  /** What every defined function stands for: name -> { inputs, tree }. */
+  callables() {
+    const found = {};
+    for (const { id } of this.document.all()) {
+      const name = this.#plans.get(id)?.defines, callable = this.results.get(id)?.callable;
+      if (name && callable) found[name] = callable;
+    }
+    return found;
+  }
+
   /** @param {Set<string>} edited ids that were added, removed or changed */
   update(edited) {
     const objects = this.document.all();
+    this.#findNames(objects);
     const symbols = new Map(); // parameter name -> id; the first of two equal names wins
     for (const object of objects) {
-      if (this.registry.get(object.type).symbol && !symbols.has(object.name)) symbols.set(object.name, object.id);
+      const name = this.registry.get(object.type).symbol ? object.name : this.#plan(object).defines;
+      if (name && !symbols.has(name)) symbols.set(name, object.id);
     }
 
     const dependencies = new Map();
@@ -83,30 +108,54 @@ export class Evaluator extends Emitter {
   }
 
   /** Parse with a cache. Equal text gives the identical tree, which lets compute() reuse compiled programs. */
-  #parse(source) {
-    let entry = this.#parsed.get(source);
+  #parse(source, read = parse) {
+    const key = read === parse ? source : `=${source}`;
+    let entry = this.#parsed.get(key);
     if (!entry) {
-      try { entry = { tree: parse(source) }; } catch (error) { entry = { error }; }
+      try { entry = { tree: read(source, { functions: this.#functions, ...(read !== parse && { known: this.#known }) }) }; } catch (error) { entry = { error }; }
       if (this.#parsed.size >= PARSE_CACHE_LIMIT) this.#parsed.clear();
-      this.#parsed.set(source, entry);
+      this.#parsed.set(key, entry);
     }
     return entry;
+  }
+
+  /** Whether f(x) means a function or a product depends on every line at once, so a new name means reading all again. */
+  #findNames(objects) {
+    const names = new Set();
+    for (const { type, props } of objects) {
+      for (const [prop, { kind }] of Object.entries(this.registry.get(type).props)) {
+        const head = kind === 'relation' && definitionHead(props[prop]);
+        if (head) names.add(head.name);
+      }
+    }
+    const known = longNames(this.document);
+    const same = (a, b) => a.size === b.size && [...a].every((name) => b.has(name));
+    if (same(names, this.#functions) && same(known, this.#known)) return;
+    this.#functions = names;
+    this.#known = known;
+    this.#parsed.clear();
+    this.#plans.clear();
   }
 
   #plan(object) {
     const known = this.#plans.get(object.id);
     if (known?.object === object) return known;
-    const plan = { object, trees: {}, names: [], refs: [], error: null };
+    const plan = { object, trees: {}, names: [], refs: [], defines: null, error: null };
     for (const [prop, spec] of Object.entries(this.registry.get(object.type).props)) {
       if (spec.kind === 'ref' && object.props[prop] !== null) plan.refs.push(object.props[prop]);
-      if (spec.kind !== 'expr') continue;
-      const { tree, error } = this.#parse(object.props[prop]);
+      if (spec.kind !== 'expr' && spec.kind !== 'relation') continue;
+      const { tree, error } = this.#parse(object.props[prop], spec.kind === 'relation' ? parseRelation : parse);
       if (error) {
         plan.error ??= { message: error.message, prop, position: error.position };
         continue;
       }
       plan.trees[prop] = tree;
-      for (const name of freeNames(tree, spec.locals)) plan.names.push({ name, prop, position: findName(tree, name) });
+      const relation = spec.kind === 'relation';
+      const locals = relation ? relationLocals(tree) : spec.locals;
+      if (relation && tree.kind === 'define') plan.defines = tree.name;
+      for (const each of relation ? relationTrees(tree) : [tree]) {
+        for (const name of freeNames(each, locals)) plan.names.push({ name, prop, position: findName(each, name) });
+      }
     }
     this.#plans.set(object.id, plan);
     return plan;
@@ -123,40 +172,61 @@ export class Evaluator extends Emitter {
     const plan = this.#plans.get(object.id);
     const failure = (error) => ({ value: null, error, dependencies });
     if (plan.error) return failure(plan.error);
+    if (plan.defines && symbols.get(plan.defines) !== object.id) return failure({ message: `“${plan.defines}” is already defined` });
 
     const parameters = {};
+    const functions = {};
     for (const { name, prop, position } of plan.names) {
       const id = symbols.get(name);
       if (id === undefined) return failure({ message: `“${name}” is not defined`, prop, position, unknownName: name });
-      const { value, error } = this.results.get(id);
+      const { value, error, callable } = this.results.get(id);
       if (error) return failure({ message: `Uses “${name}”, which has an error`, prop, position });
-      parameters[name] = value;
+      if (callable) {
+        functions[name] = callable;
+        Object.assign(parameters, callable.parameters);
+      } else parameters[name] = value;
     }
 
     const inputs = { parameters };
-    let current;
+    let current, callable;
     try {
       for (const [prop, spec] of Object.entries(definition.props)) {
         current = prop;
         if (spec.display) continue;
         const stored = object.props[prop];
         if (spec.kind === 'ref') inputs[prop] = this.#reference(stored, spec);
+        else if (spec.kind === 'relation') inputs[prop] = this.#apply(plan.trees[prop], functions, mapRelation);
         else if (spec.kind !== 'expr') inputs[prop] = stored;
-        else if (spec.locals) inputs[prop] = plan.trees[prop];
-        else inputs[prop] = this.#constant(plan.trees[prop], parameters, spec);
+        else {
+          const tree = this.#apply(plan.trees[prop], functions);
+          inputs[prop] = spec.locals ? tree : this.#constant(tree, parameters, spec);
+        }
+        if (plan.defines && spec.kind === 'relation') callable = { inputs: inputs[prop].inputs, tree: inputs[prop].tree, parameters };
       }
       current = undefined;
       const previous = this.#memory.get(object.id) ?? null;
-      if (previous && sameInputs(previous.inputs, inputs)) return { value: previous.value, error: null, dependencies };
+      if (previous && sameInputs(previous.inputs, inputs)) return { value: previous.value, error: null, dependencies, callable };
       const value = definition.compute(inputs, previous);
       this.#memory.set(object.id, { inputs, value });
-      return { value, error: null, dependencies };
+      return { value, error: null, dependencies, callable };
     } catch (error) {
       return failure({ message: error.message, prop: error.prop ?? current, position: error.position });
     }
   }
 
+  /** Put the formulas of functions in place of their names. The same functions give the identical result again. */
+  #apply(tree, functions, map = (each, change) => change(each)) {
+    const used = Object.entries(functions);
+    if (!used.length) return tree;
+    const known = this.#applied.get(tree);
+    if (known && known.used.length === used.length && known.used.every(([name, f], i) => used[i][0] === name && f.tree === used[i][1].tree)) return known.result;
+    const result = map(tree, (each) => (isApplied(each) ? applied(each, functions) : each));
+    this.#applied.set(tree, { used, result });
+    return result;
+  }
+
   #reference(id, spec) {
+    if (id === null && spec.optional) return null;
     if (id === null) throw new Error(`Choose a ${spec.label.toLowerCase()}`);
     const target = this.document.get(id);
     if (!target) throw new Error(`The ${spec.label.toLowerCase()} it used was deleted`);

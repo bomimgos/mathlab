@@ -33,6 +33,7 @@ import { parameter } from '../src/modules/parameters/index.js';
 import { examples as surfaceExamples } from '../src/modules/surfaces/examples.js';
 import { surfaceType } from '../src/modules/surfaces/surface-type.js';
 import { tangentPlaneType } from '../src/modules/surfaces/tangent-plane-type.js';
+import { keyName } from '../src/ui/commands.js';
 import { close, random } from './helpers.js';
 
 function workspace() {
@@ -434,6 +435,18 @@ test('changing the colour set recolours objects, but not colours picked by hand'
   assert.ok(w.document.all().some(({ props }) => props.color === '#abcdef'), 'examples use the set too');
 });
 
+test('a site theme brings its own background, but keeps one that was picked', () => {
+  const look = new Appearance();
+  look.choose('theme', 'white');
+  assert.equal(look.get('environment').id, 'white');
+  look.choose('environment', 'midnight');
+  look.choose('theme', 'black');
+  assert.equal(look.get('environment').id, 'midnight');
+  look.reset();
+  assert.deepEqual([look.get('theme').id, look.get('environment').id], ['gray', 'slate']);
+  for (const { environment } of looks.THEMES) assert.ok(looks.ENVIRONMENTS.some(({ id }) => id === environment));
+});
+
 test('a remembered look comes back, and damaged ones do no harm', () => {
   const one = new Appearance(), two = new Appearance();
   one.choose('environment', 'paper');
@@ -447,4 +460,13 @@ test('a remembered look comes back, and damaged ones do no harm', () => {
   }
   one.reset();
   assert.equal(one.toText(), new Appearance().toText());
+});
+
+test('key presses are named by what is on the key, also where Alt types another character', () => {
+  const press = (key, code, held = {}) => keyName({ key, code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...held });
+  assert.equal(press('¡', 'Digit1', { altKey: true }), 'Alt+1');
+  assert.equal(press('1', 'Numpad1', { altKey: true }), 'Alt+1');
+  assert.equal(press('1', 'Digit1'), '1');
+  assert.equal(press('z', 'KeyZ', { metaKey: true, shiftKey: true }), 'Mod+Shift+Z');
+  assert.equal(press('Escape', 'Escape'), 'Escape');
 });

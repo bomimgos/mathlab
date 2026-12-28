@@ -3,10 +3,10 @@
  * remembered in the browser, and opening a file does not change it.
  */
 import { Emitter } from './emitter.js';
-import { COLOR_SETS, ENVIRONMENTS, LIGHTS, SIGN_GRADIENTS, STRENGTH_GRADIENTS, SURFACE_PAINTS } from './looks.js';
+import { COLOR_SETS, ENVIRONMENTS, LIGHTS, SIGN_GRADIENTS, STRENGTH_GRADIENTS, SURFACE_PAINTS, THEMES } from './looks.js';
 
 /** Every choice with its possible answers. The first one is the starting value. */
-const CHOICES = { colors: COLOR_SETS, strength: STRENGTH_GRADIENTS, sign: SIGN_GRADIENTS, surfaces: SURFACE_PAINTS, environment: ENVIRONMENTS, light: LIGHTS };
+const CHOICES = { colors: COLOR_SETS, strength: STRENGTH_GRADIENTS, sign: SIGN_GRADIENTS, surfaces: SURFACE_PAINTS, environment: ENVIRONMENTS, light: LIGHTS, theme: THEMES };
 const START = Object.fromEntries(Object.entries(CHOICES).map(([name, list]) => [name, list[0].id]));
 const isColor = (x) => typeof x === 'string' && /^#[0-9a-f]{6}$/.test(x);
 
@@ -27,6 +27,8 @@ export class Appearance extends Emitter {
     if (!CHOICES[name].some((entry) => entry.id === id)) throw new Error(`There is no ${name} called ${id}`);
     const before = this.get('colors').objects;
     if (name === 'colors') this.#state.custom = null;
+    // A background that came with the last theme goes with it. One that was picked for itself stays.
+    if (name === 'theme' && this.#state.environment === this.get('theme').environment) this.#state.environment = THEMES.find((theme) => theme.id === id).environment;
     this.#state[name] = id;
     this.emit('change', { name, before });
   }
