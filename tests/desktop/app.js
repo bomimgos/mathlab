@@ -153,6 +153,19 @@ try {
     await page.click('.modes >> text=One');
     await page.click('.right-handle');
   });
+  await step('a click outside closes a menu', async () => {
+    await tab('space');
+    const region = () => page.locator('.topbar').evaluate((bar) => getComputedStyle(bar).getPropertyValue('-webkit-app-region') || getComputedStyle(bar).getPropertyValue('app-region'));
+    assert.equal(await region(), 'drag');
+    for (const [x, y] of [[960, 24], [700, 700], [100, 760], [500, 860]]) {
+      await page.click('[data-menu=File]');
+      await page.waitForSelector('.menu:popover-open');
+      // The clicks of this test skip the window. A real one never reaches the page while the bar moves the window.
+      assert.equal(await region(), 'no-drag');
+      await page.mouse.click(x, y);
+      assert.equal(await page.locator('.menu:popover-open').count(), 0, `at ${x}, ${y}`);
+    }
+  });
   await step('the menu bar runs commands', async () => {
     await app.evaluate(({ Menu }) => { Menu.getApplicationMenu().items.find(({ label }) => label === 'View').submenu.items.find(({ label }) => label === 'Calculator').click(); });
     await page.waitForSelector('.calculator:not([hidden])');

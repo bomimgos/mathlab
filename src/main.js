@@ -242,6 +242,8 @@ ready = true;
 
 if (desktop) {
   document.documentElement.dataset.desktop = '';
+  // Menus of a Mac also close when another window is clicked.
+  addEventListener('blur', () => { for (const menu of document.querySelectorAll('.menu:popover-open')) menu.hidePopover(); });
   desktop.onFullScreen((on) => document.documentElement.classList.toggle('full-screen', on));
   // A key can reach the page and the menu bar both. The command then runs once.
   let last = { id: null, time: 0 };

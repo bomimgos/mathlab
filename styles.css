@@ -469,6 +469,8 @@ mtd { text-align: left; padding: 2px 4px; }
 [data-desktop] .topbar { -webkit-app-region: drag; padding-left: 92px; }
 [data-desktop].full-screen .topbar { padding-left: 18px; }
 [data-desktop] .topbar :is(button, .modes, .tool-tabs) { -webkit-app-region: no-drag; }
+/* A click on what moves the window never reaches the page. So while a menu or a question is open the bar gives that up, and the click closes them. */
+[data-desktop]:has(:popover-open, dialog[open]) .topbar { -webkit-app-region: no-drag; }
 [data-desktop] .topbar h1 { display: none; }
 
 @media (max-width: 820px) {
