@@ -91,7 +91,7 @@ Everything is in the repository, so the app needs no network. The larger parts l
 
 `vendor/tex` holds pdfTeX as WebAssembly and the LaTeX files it needs, 37 MB. Its README lists the licences and how it was made.
 
-`vendor/pyodide` holds Python as WebAssembly with SymPy, 13 MB (MPL 2.0 and BSD). `vendor/codemirror` holds the text editor (MIT) and `vendor/pdfjs` shows the compiled page (Apache 2.0).
+`vendor/pyodide` holds Python as WebAssembly with SymPy, 22 MB (MPL 2.0 and BSD). `vendor/codemirror` holds the text editor (MIT) and `vendor/pdfjs` shows the compiled page (Apache 2.0).
 
 `src/nodes/fontdata.js` holds the letters used for reading pictures: Latin Modern (GUST Font License), Liberation (SIL Open Font License) and DejaVu (Bitstream Vera licence).
 
