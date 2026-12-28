@@ -157,7 +157,16 @@ try {
     await tab('space');
     const region = () => page.locator('.topbar').evaluate((bar) => getComputedStyle(bar).getPropertyValue('-webkit-app-region') || getComputedStyle(bar).getPropertyValue('app-region'));
     assert.equal(await region(), 'drag');
-    for (const [x, y] of [[960, 24], [700, 700], [100, 760], [500, 860]]) {
+    // Places without a button, wherever they are in a window of this size: the bar, the scene, a panel and the status line.
+    const places = await page.evaluate(() => ['.topbar', '.viewport canvas', '.panel.left', '.status'].map((name) => {
+      const { left, right, top, bottom } = document.querySelector(name).getBoundingClientRect();
+      for (let y = bottom - 6; y > top; y -= 6) for (let x = right - 6; x > left; x -= 6) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit?.closest(name) && !hit.closest('button, input, a')) return [x, y];
+      }
+      throw new Error(`No free place in ${name}`);
+    }));
+    for (const [x, y] of places) {
       await page.click('[data-menu=File]');
       await page.waitForSelector('.menu:popover-open');
       // The clicks of this test skip the window. A real one never reaches the page while the bar moves the window.
