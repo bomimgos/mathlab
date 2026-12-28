@@ -25,7 +25,7 @@ Any static file server works as well. Opening `index.html` directly does not, be
 
 ## The Mac app
 
-Each run of the [Mac app workflow](https://github.com/bomimgos/mathlab/actions/workflows/mac-app.yml) keeps two disk images: one for Macs with an Apple chip and one for Intel. Open the image and drag MathLab to Applications. The app is not registered with Apple, so the first start needs System Settings, Privacy & Security, **Open Anyway**.
+Each run of the [Mac app workflow](https://github.com/bomimgos/mathlab/actions/workflows/mac-app.yml) keeps a disk image for Macs with an Apple chip (M1 or newer). Open it and drag MathLab to Applications. The app is not registered with Apple, so the first start needs System Settings, Privacy & Security, **Open Anyway**.
 
 To run or build it yourself:
 
