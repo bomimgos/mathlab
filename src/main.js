@@ -215,8 +215,8 @@ add('View', [
   ...tools.map(({ id, title }, i) => ({ id: `tab.${id}`, title: `Go to ${title}`, group: 'Tabs', keys: [`Alt+${i + 1}`], run: () => shell.open(id) })),
   { id: 'view.split', title: 'Split in two halves', checked: () => shell.split, keys: ['Mod+\\'], run: () => shell.setSplit(!shell.split) },
   { id: 'view.appearance', title: 'Appearance', keys: ['A'], checked: () => looks.isOpen, run: () => looks.toggle() },
-  { id: 'view.objects', title: 'Show or hide the left panel', keys: ['['], enabled: () => Boolean(active().left), run: () => shell.togglePanel('left') },
-  { id: 'view.properties', title: 'Show or hide the properties', keys: [']'], enabled: () => Boolean(active().right), run: () => shell.togglePanel('right') },
+  { id: 'view.objects', title: 'Left panel', keys: ['['], checked: () => !shell.isHidden('left'), enabled: () => Boolean(active().left), run: () => shell.togglePanel('left') },
+  { id: 'view.properties', title: 'Right panel', keys: [']'], checked: () => !shell.isHidden('right'), enabled: () => Boolean(active().right), run: () => shell.togglePanel('right') },
 ]);
 commands.add({ id: 'app.commands', group: 'App', title: 'Search commands', keys: ['Mod+K'], run: () => palette.open() });
 

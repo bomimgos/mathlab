@@ -43,6 +43,7 @@ The library is an ordinary folder, `Documents/MathLab` unless you choose another
 ## Use it
 
 - **One** shows one tab. **Split** shows two side by side; drag the line between them.
+- The handle at the edge of a side panel (or `[` and `]`) minimises it and brings it back. In a split the left handle does this for both panels.
 - **Alt 1** to **Alt 5** (⌥1 to ⌥5 on a Mac) open the five tabs in the order above, also while you type. In a split they change the active half.
 - **Insert in LaTeX** in the 3D, 2D and Nodes tabs puts what you see into the text, below the last graph. Choose a graph in the left panel of the LaTeX tab to change its width, view, objects and colours. Your changes show with the next Compile (Ctrl Enter).
 - In the LaTeX tab, click the arrow beside a line number to minimise a section, formula, figure or the preamble. The Fold menu does it for all of them.

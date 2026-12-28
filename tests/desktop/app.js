@@ -128,6 +128,31 @@ try {
     await writeFile(path, (await readFile(path, 'utf8')).replace('% typed', '% from elsewhere'));
     await page.locator('.cm-line', { hasText: '% from elsewhere' }).waitFor();
   });
+  await step('both side panels minimise, stay so, and come back', async () => {
+    const width = () => page.locator('.stage').evaluate((stage) => [stage.offsetLeft, innerWidth - stage.offsetLeft - stage.offsetWidth]);
+    for (const id of ['space', 'plane', 'nodes', 'calculator', 'latex', 'library']) {
+      await tab(id);
+      const [left, right] = await width();
+      assert.ok(left > 300);
+      await page.click('.left-handle');
+      if (right) await page.click('.right-handle');
+      assert.deepEqual(await width(), [0, 0], id);
+      if (id === 'space') { await page.waitForTimeout(400); await picture('5-minimised'); }
+      await page.click('.left-handle');
+      if (right) await page.click('.right-handle');
+      assert.deepEqual(await width(), [left, right], id);
+    }
+    await tab('space');
+    await page.click('text=Split');
+    await picture('6-split');
+    await page.click('.left-handle');
+    assert.deepEqual(await width(), [0, 0], 'split');
+    await page.waitForTimeout(300);
+    await picture('7-split-minimised');
+    await page.click('.left-handle');
+    await page.click('.modes >> text=One');
+    await page.click('.right-handle');
+  });
   await step('the menu bar runs commands', async () => {
     await app.evaluate(({ Menu }) => { Menu.getApplicationMenu().items.find(({ label }) => label === 'View').submenu.items.find(({ label }) => label === 'Calculator').click(); });
     await page.waitForSelector('.calculator:not([hidden])');
@@ -148,6 +173,7 @@ try {
     assert.match(await text('Analysis/Homework 4/Homework 4.tex'), /^% last words/);
     await start();
     await page.locator('.tex-document .name', { hasText: 'Homework 4' }).waitFor();
+    assert.ok(await page.locator('#app.toggle-right').count(), 'the right panel is still minimised');
     await page.locator('.cm-line', { hasText: '% last words' }).waitFor();
     assert.deepEqual((await readdir(library)).filter((name) => !name.startsWith('.')).toSorted(), ['Analysis', 'Lecture 1']);
   });

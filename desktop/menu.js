@@ -13,7 +13,7 @@ export function menuTemplate(run) {
     { label: 'Edit', submenu: [item('Undo', 'edit.undo', 'Cmd+Z'), item('Redo', 'edit.redo', 'Cmd+Shift+Z'), line, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [
       ...[['space', '3D'], ['plane', '2D'], ['nodes', 'Nodes'], ['calculator', 'Calculator'], ['latex', 'LaTeX']].map(([id, label], i) => item(label, `tab.${id}`, `Alt+${i + 1}`)), line,
-      item('Split', 'view.split', 'Cmd+\\'), item('Appearance', 'view.appearance'), item('Search Commands…', 'app.commands', 'Cmd+K'), line, { role: 'togglefullscreen' },
+      item('Split', 'view.split', 'Cmd+\\'), item('Left Panel', 'view.objects'), item('Right Panel', 'view.properties'), item('Appearance', 'view.appearance'), item('Search Commands…', 'app.commands', 'Cmd+K'), line, { role: 'togglefullscreen' },
     ] },
     { role: 'windowMenu' },
   ];

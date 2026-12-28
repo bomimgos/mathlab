@@ -76,6 +76,14 @@ kbd { font: var(--small) var(--font); color: var(--quiet); white-space: nowrap; 
 .panel { top: var(--bar); bottom: var(--foot); width: var(--side); overflow-y: auto; scrollbar-width: thin; }
 .left { left: 0; border-right: 1px solid var(--line); }
 .right { right: 0; border-left: 1px solid var(--line); }
+/* The handle at the edge of each side panel minimises it, and stays at the edge of the window to bring it back. */
+.handle { position: absolute; z-index: 1; top: calc(50% - 28px); width: 18px; height: 56px; padding: 0; background: var(--panel); border: 1px solid var(--line); color: var(--quiet); font-size: var(--large); }
+.handle:hover:enabled { color: var(--text); }
+.left-handle { left: calc(var(--side) - 1px); border-left: 0; border-radius: 0 7px 7px 0; }
+.right-handle { right: calc(var(--side) - 1px); border-right: 0; border-radius: 7px 0 0 7px; }
+.left-handle.away { left: 0; }
+.right-handle.away { right: 0; }
+.no-left .left-handle, .no-right .right-handle, .split .right-handle { display: none; }
 .toggle-left .left, .toggle-right .right { display: none; }
 .toggle-left .stage { left: 0; }
 .toggle-right .stage { right: 0; }
@@ -479,6 +487,7 @@ mtd { text-align: left; padding: 2px 4px; }
   .toggle-left .left { display: flex; }
   .toggle-right:not(.no-right) .right { display: block; }
   .toggle-left .stage, .toggle-right .stage { bottom: calc(var(--foot) + 46dvh); }
+  .handle { display: none; }
   .narrow { display: block; color: var(--text); padding: 9px 12px; }
   .status { gap: 6px; padding: 0 6px; }
   .stats, .hover { display: none; }

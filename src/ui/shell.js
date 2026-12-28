@@ -15,7 +15,7 @@ const narrow = matchMedia('(max-width: 820px)');
 /** Emits 'arranged' after any change of what is where. */
 export class Shell extends Emitter {
   #tools = new Map();
-  #state = { split: false, panes: [], active: 0, share: 0.5 };
+  #state = { split: false, panes: [], active: 0, share: 0.5, hidden: [] }; // `hidden`: the side panels that are put away
   #cover = null; // something laid over one pane, such as a compiled page
   #timer = null;
 
@@ -50,11 +50,13 @@ export class Shell extends Emitter {
     const footer = h('footer', { class: 'status' },
       this.leftButton, this.rightButton,
       this.hover, this.message, this.stats);
+    // Always in the same place at the edge of its panel, so a panel that is put away can be brought back.
+    this.handles = ['left', 'right'].map((side) => h('button', { type: 'button', class: `handle ${side}-handle`, onclick: () => this.#pressHandle(side) }));
     this.stage.append(...this.heads, this.divider, this.coverHead);
-    root.append(this.stage, this.header, this.left, this.right, footer, ...floating);
+    root.append(this.stage, this.header, this.left, this.right, ...this.handles, footer, ...floating);
     this.#resizing();
     // On a small screen there is room for one tool at a time.
-    narrow.addEventListener('change', () => { this.uncover(); this.arrange(); });
+    narrow.addEventListener('change', () => { this.#showPanels(); this.uncover(); this.arrange(); });
   }
 
   add(tool) {
@@ -75,6 +77,31 @@ export class Shell extends Emitter {
 
   save() { return structuredClone(this.#state); }
 
+  /** Put panels away or bring them back. On a narrow screen they start away, and are not remembered. */
+  #showPanels() {
+    for (const side of ['left', 'right']) this.root.classList.toggle(`toggle-${side}`, !narrow.matches && this.#state.hidden.includes(side));
+    this.#showHandles();
+  }
+
+  isHidden(side) { return this.#state.hidden.includes(side); }
+
+  /** Whether nothing is left of what a handle belongs to. In a split the left one stands for the whole column with both panels. */
+  #isAway(side) {
+    const { classList } = this.root;
+    return classList.contains(`toggle-${side}`) && (!this.split || classList.contains('no-right') || classList.contains('toggle-right'));
+  }
+
+  #showHandles() {
+    this.handles.forEach((handle, i) => {
+      const side = ['left', 'right'][i], away = this.#isAway(side);
+      handle.classList.toggle('away', away);
+      handle.textContent = away === (side === 'left') ? '›' : '‹';
+      handle.ariaLabel = `${away ? 'Show' : 'Minimise'} the ${side} panel`;
+      handle.title = `${handle.ariaLabel}  ${side === 'left' ? '[' : ']'}`;
+      handle.ariaExpanded = String(!away);
+    });
+  }
+
   restore(saved) {
     const known = [...this.#tools.keys()];
     const panes = Array.isArray(saved?.panes) && saved.panes.length === 2 && saved.panes.every((id) => known.includes(id)) ? saved.panes : null;
@@ -82,8 +109,10 @@ export class Shell extends Emitter {
       this.#state = {
         panes, split: saved.split === true && panes[0] !== panes[1], active: saved.active === 1 && saved.split === true ? 1 : 0,
         share: Number.isFinite(saved.share) ? Math.max(0.2, Math.min(0.8, saved.share)) : 0.5,
+        hidden: ['left', 'right'].filter((side) => Array.isArray(saved.hidden) && saved.hidden.includes(side)),
       };
     }
+    this.#showPanels();
     this.arrange();
   }
 
@@ -178,6 +207,7 @@ export class Shell extends Emitter {
       const wanted = [content ?? []].flat();
       if (wanted.length !== side.children.length || wanted.some((element, i) => side.children[i] !== element)) side.replaceChildren(...wanted);
     }
+    this.#showHandles();
     this.leftButton.textContent = active.leftTitle ?? 'Objects';
     for (const tab of this.tabs.children) {
       tab.ariaSelected = String(tab.dataset.tool === active.id);
@@ -244,10 +274,24 @@ export class Shell extends Emitter {
     this.#timer = setTimeout(() => { this.message.textContent = ''; }, 6000);
   }
 
+  #pressHandle(side) {
+    if (!this.split) { this.togglePanel(side); return; }
+    this.#state.hidden = this.#isAway(side) ? [] : ['left', 'right'];
+    this.#showPanels();
+    this.emit('arranged');
+  }
+
   togglePanel(side) {
-    this.root.classList.toggle(`toggle-${side}`);
-    // On a narrow screen the panels share one place, so opening one closes the other.
-    if (narrow.matches) this.root.classList.remove(`toggle-${side === 'left' ? 'right' : 'left'}`);
+    if (narrow.matches) {
+      // Here the panels share one place, so opening one closes the other.
+      this.root.classList.toggle(`toggle-${side}`);
+      this.root.classList.remove(`toggle-${side === 'left' ? 'right' : 'left'}`);
+      return;
+    }
+    const { hidden } = this.#state;
+    this.#state.hidden = hidden.includes(side) ? hidden.filter((each) => each !== side) : [...hidden, side];
+    this.#showPanels();
+    this.emit('arranged');
   }
 
   refresh() {
