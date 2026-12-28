@@ -46,12 +46,12 @@ const BLOCKS = [
   ['Contents', 'A list of all headings', (editor) => editor.block('\\tableofcontents\n')],
 ];
 
-export function createLatexTool({ parts, commands, report, shell, changed, stats, capture, openIn, download, appearance }) {
+export function createLatexTool({ parts, commands, report, shell, changed, stats, capture, openIn, download, appearance, desk = null }) {
   const compiler = new Compiler();
   const painterOf = () => painter;
   const figures = new Figures({ registry: parts.registry, painter: painterOf, environment: () => appearance.get('environment') });
   const painter = new SpacePainter(figures);
-  let pdf = null, log = '', running = null, panel = null, share = 0.5, stale = false, ready = false;
+  let pdf = null, log = '', running = null, panel = null, share = 0.5, stale = false, ready = false, job = 0;
 
   // ---- The pane: tools above, text at the left, page at the right ------------------------------------------------------
   const textBox = h('div', { class: 'tex-text' });
@@ -131,20 +131,25 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
     compileButton.textContent = 'Stop';
     showPage();
     viewer.say(h('span', {}, 'Compiling…'));
+    const mine = ++job;
     try {
       const files = await project();
-      const result = await compiler.compile(files);
+      const text = files[0][1];
+      const kept = await desk?.begin(); // the text is on the disk before its page is
+      const result = await compiler.compile([...(await desk?.extras() ?? []), ...files]);
+      if (mine !== job) return; // another text was opened meanwhile
       log = result.log;
       const found = readLog(log);
       list(found, !result.pdf);
       if (result.pdf) {
         pdf = result.pdf;
         await viewer.show(pdf);
-        stale = editor.text !== files[0][1];
+        stale = editor.text !== text;
         viewer.say(null);
+        await kept?.({ pdf, files: files.slice(1) });
       } else viewer.say(h('span', {}, 'LaTeX made no page. The problems are listed below the text.'));
     } catch (error) {
-      viewer.say(h('span', {}, error.message));
+      if (mine === job) viewer.say(h('span', {}, error.message));
     } finally {
       running = null;
       compileButton.textContent = 'Compile';
@@ -169,8 +174,22 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
   const graphs = h('ul', { class: 'tex-graphs' });
   const pageFields = Object.entries(PAGE_SETTINGS).map(([name, { label, options }]) => ({ name, ...choiceField({ label, options: () => options, onChange: (value) => editor.apply(setPage(editor.text, name, value ?? '')) }) }));
   const page = h('section', {}, h('h3', {}, 'Page'), pageFields.map(({ element }) => element));
-  const home = h('div', { class: 'tex-panel' }, h('section', {}, h('h3', {}, 'Contents'), contents), h('section', {}, h('h3', {}, 'Graphs'), graphs), page);
+  const home = h('div', { class: 'tex-panel' }, desk ? documentCard() : null, h('section', {}, h('h3', {}, 'Contents'), contents), h('section', {}, h('h3', {}, 'Graphs'), graphs), page);
   const left = h('div', { class: 'tex-left' }, home);
+
+  /** Which document of the library this is, and whether it is saved. */
+  function documentCard() {
+    const name = h('div', { class: 'name' }), state = h('p', { class: 'quiet' });
+    const show = () => {
+      name.textContent = desk.name ?? 'Not in the library yet';
+      state.textContent = { saved: `Saved${desk.folder ? ` in ${desk.folder}` : ''}`, waiting: 'Saving…', draft: 'It is added with your first change.', failed: desk.problem }[desk.state];
+      state.classList.toggle('problem', desk.state === 'failed');
+    };
+    desk.on('change', show);
+    show();
+    return h('section', { class: 'tex-document' }, h('h3', {}, 'Document'), name, state,
+      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => commands.run('tab.library') }, 'Library'), h('button', { type: 'button', onclick: () => commands.run('library.new') }, 'New…')));
+  }
 
   let timer;
   const listSoon = () => { clearTimeout(timer); timer = setTimeout(refresh, 120); };
@@ -273,7 +292,8 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
   }
 
   // ---- Files and commands ----------------------------------------------------------------------------------------------
-  function savePdf() { if (pdf) download(pdf, 'page.pdf', 'application/pdf'); }
+  const named = (other) => desk?.name ?? other;
+  function savePdf() { if (pdf) download(pdf, `${named('page')}.pdf`, 'application/pdf'); }
   const add = (group, items) => items.forEach((command) => commands.add({ group, tool: 'latex', ...command }));
   add('Text', [
     { id: 'latex.compile', title: 'Compile', keys: ['Mod+Enter'], run: compile },
@@ -284,17 +304,18 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
     { id: 'latex.italic', title: 'Italic', keys: ['Mod+I'], run: () => editor.wrap('\\textit{', '}') },
   ]);
   add('File', [
-    { id: 'latex.tex', title: 'Save the text as .tex', run: () => download(editor.text, 'main.tex', 'text/x-tex') },
-    { id: 'latex.zip', title: 'Save text and graphs together', about: 'A .zip file that other LaTeX editors can open', run: async () => download(zip(await project()), 'latex.zip', 'application/zip') },
+    ...(desk ? [{ id: 'latex.save', title: 'Save in the library', about: 'This also happens by itself while you write', keys: ['Mod+S'], run: async () => { if (await desk.flush(true)) report(`Saved as ${desk.name}.`); } }] : []),
+    { id: 'latex.tex', title: 'Save the text as .tex', run: () => download(editor.text, `${named('main')}.tex`, 'text/x-tex') },
+    { id: 'latex.zip', title: 'Save text and graphs together', about: 'A .zip file that other LaTeX editors can open', run: async () => download(zip([...(await desk?.extras() ?? []), ...await project()]), `${named('latex')}.zip`, 'application/zip') },
     { id: 'latex.pdf', title: 'Save the PDF', enabled: () => Boolean(pdf), run: savePdf },
-    { id: 'latex.open', title: 'Open a .tex file…', run: () => pick() },
+    { id: 'latex.open', title: desk ? 'Import a .tex file…' : 'Open a .tex file…', run: () => (desk ? commands.run('library.import') : pick()) },
   ]);
   add('Add', [
     ...Object.entries(KINDS).map(([kind, title]) => ({ id: `latex.graph.${kind}`, title, run: () => insertGraph(kind) })),
     ...[...FORMULAS.map(([title, ...rest]) => [`Formula: ${title.toLowerCase()}`, ...rest]), ...BLOCKS].map(([title, about, run]) => ({ id: `latex.add.${title}`, title, about, run: () => run(editor) })),
   ]);
   const replaceText = (text) => { editor.apply({ from: 0, to: editor.text.length, insert: text }, { cursor: 0 }); choose(null); };
-  add('Examples', TEMPLATES.map(({ title, about, text }) => ({ id: `latex.template.${title}`, title, about, run: () => { replaceText(text); report('Undo brings back the text from before.'); } })));
+  add('Examples', TEMPLATES.map(({ title, about, text }) => ({ id: `latex.template.${title}`, title, about: desk ? `${about} Starts a new document.` : about, run: () => { if (desk) return desk.start(title, text); replaceText(text); report('Undo brings back the text from before.'); } })));
   function pick() {
     const input = h('input', { type: 'file', accept: '.tex,text/x-tex,text/plain' });
     input.addEventListener('change', async () => { if (input.files[0]) replaceText((await input.files[0].text()).slice(0, MAX_TEXT).replaceAll('\r\n', '\n')); });
@@ -322,7 +343,13 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
     canUndo: () => Boolean(own()?.undoLabel) || editor.canUndo(),
     canRedo: () => Boolean(own()?.redoLabel) || editor.canRedo(),
     save: () => ({ text: editor.text, at: editor.at, folds: editor.folds(), share, figures: figures.save() }),
+    /** Names of the files beside the text, which graphs must not take. */
+    avoid(names) { figures.taken = new Set(names.map((name) => name.replace(/\.[^.]*$/, ''))); },
+    /** Show the page that was compiled last time. */
+    async showPdf(data, old) { const mine = job; await viewer.show(data); if (mine !== job) return; pdf = data; stale = old; viewer.say(null); markStale(); shell.refresh(); },
     open(saved) {
+      job++;
+      if (running) compiler.stop();
       ready = false;
       panel?.close();
       panel = null;

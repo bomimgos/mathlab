@@ -10,12 +10,12 @@ async function load() {
   return library;
 }
 
-export function createPdfView({ onDownload }) {
+export function createPdfView({ onDownload = null } = {}) {
   const pages = h('div', { class: 'pdf-pages' });
   const note = h('div', { class: 'pdf-note' });
   const count = h('span', { class: 'pdf-count' });
   const level = h('button', { type: 'button', title: 'Fit the width', onclick: () => setZoom(1) }, 'Fit');
-  const save = h('button', { type: 'button', disabled: true, onclick: onDownload }, 'Save PDF');
+  const save = h('button', { type: 'button', disabled: true, hidden: !onDownload, onclick: onDownload }, 'Save PDF');
   const element = h('section', { class: 'pdf', 'aria-label': 'PDF' },
     h('div', { class: 'pdf-bar' }, count, h('button', { type: 'button', title: 'Smaller', 'aria-label': 'Smaller', onclick: () => step(-1) }, '−'), level, h('button', { type: 'button', title: 'Larger', 'aria-label': 'Larger', onclick: () => step(1) }, '+'), save),
     note, pages);
@@ -48,9 +48,11 @@ export function createPdfView({ onDownload }) {
     if (!mine || !size || sheet.dataset.drawn === String(size)) return;
     sheet.dataset.drawn = String(size);
     const page = await mine.getPage(Number(sheet.dataset.page));
+    if (open !== mine) return;
     const viewport = page.getViewport({ scale: size / page.getViewport({ scale: 1 }).width });
     const canvas = h('canvas', { width: Math.round(viewport.width), height: Math.round(viewport.height) });
-    await page.render({ canvas, viewport }).promise;
+    // Another document can take the place of this one while a page is being drawn, which ends the drawing.
+    try { await page.render({ canvas, viewport }).promise; } catch (error) { if (open === mine) throw error; return; }
     if (open === mine && sheet.dataset.drawn === String(size)) sheet.replaceChildren(canvas);
   }
 

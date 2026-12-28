@@ -9,6 +9,7 @@ A mathematics laboratory in the browser. One app with five tabs that share their
 | Nodes | Graphs of nodes and edges, drawn by hand, from a list of well-known ones, or read from a picture |
 | Calculator | Algebra, equations, derivatives, integrals and limits with their steps, by clicking or typing |
 | LaTeX | A text editor and real pdfTeX, with graphs from the other tabs that stay editable |
+| Library | Mac app only: all `.tex` files and PDFs in one folder, to look through, open and export |
 
 ## Run it
 
@@ -22,9 +23,27 @@ npm run bench    # how long a slider step takes
 
 Any static file server works as well. Opening `index.html` directly does not, because browsers do not load ES modules from `file://` pages.
 
+## The Mac app
+
+Each run of the [Mac app workflow](https://github.com/bomimgos/mathlab/actions/workflows/mac-app.yml) keeps a disk image for Macs with an Apple chip (M1 or newer). Open it and drag MathLab to Applications. The app is not registered with Apple, so the first start needs System Settings, Privacy & Security, **Open Anyway**.
+
+To run or build it yourself:
+
+```
+npm install
+npm run app         # start it from the sources
+npm run app:build   # make dist/MathLab-….dmg, on a Mac
+npm run app:test    # use the app from start to end, in a folder of its own
+```
+
+The library is an ordinary folder, `Documents/MathLab` unless you choose another. A document is a folder with a `.tex` file of the same name, its PDF, and its graphs as files, so any LaTeX program can compile it. The hidden `.graphs.json` keeps the graphs editable. You can also rename, move or add files in Finder. The app saves while you write and never writes over a change that another program made.
+
+`desktop/` holds the window, the menu bar and the files on the disk (`files.js`). `src/library/desk.js` connects the LaTeX tab to them.
+
 ## Use it
 
 - **One** shows one tab. **Split** shows two side by side; drag the line between them.
+- The handle at the edge of a side panel (or `[` and `]`) minimises it and brings it back. In a split the left handle does this for both panels.
 - **Alt 1** to **Alt 5** (⌥1 to ⌥5 on a Mac) open the five tabs in the order above, also while you type. In a split they change the active half.
 - **Insert in LaTeX** in the 3D, 2D and Nodes tabs puts what you see into the text, below the last graph. Choose a graph in the left panel of the LaTeX tab to change its width, view, objects and colours. Your changes show with the next Compile (Ctrl Enter).
 - In the LaTeX tab, click the arrow beside a line number to minimise a section, formula, figure or the preamble. The Fold menu does it for all of them.
@@ -67,6 +86,7 @@ Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, a
 | `src/nodes` | Graphs of nodes and edges: model, tools, drawing, layout, TikZ, reading pictures | `core`, `math`, `ui` |
 | `src/algebra` | SymPy in a worker (`solver.py`), and what a typed problem means | `core`, `math` |
 | `src/latex` | Text editor, compiler, page, and the graphs of a text | all except `tools` |
+| `src/library` | The open document of the library: saving, conflicts, what to list | `core` |
 | `src/render` | Camera, grid, picking, drawing on demand | `core`, Three.js |
 | `src/ui` | Panels, menus, commands | `core`, `math` |
 | `src/modules` | One folder per subject | all except `ui` and other modules |

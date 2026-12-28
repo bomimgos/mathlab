@@ -1,0 +1,26 @@
+# Builds the Mac app, uses it on a real Mac, and keeps the disk image with the run.
+name: Mac app
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15 # has an Apple chip
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: node tools/app.js arm64
+      - name: Use the app
+        run: node tests/desktop/app.js dist/MathLab-darwin-arm64/MathLab.app/Contents/MacOS/MathLab pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-Apple-chip", path: pictures }
+      - uses: actions/upload-artifact@v4
+        with: { name: "MathLab-Apple-chip", path: "dist/*.dmg", compression-level: 0 }
