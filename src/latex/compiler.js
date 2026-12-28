@@ -1,8 +1,6 @@
 /** The page's side of the LaTeX worker. */
 import { Emitter } from '../core/emitter.js';
 
-const SIZE = 36_832_934; // bytes of the two packed files, for the progress bar
-
 /** Emits 'progress' with { stage: 'download' | 'start' | 'typeset', done }. */
 export class Compiler extends Emitter {
   #worker = null;
@@ -20,7 +18,7 @@ export class Compiler extends Emitter {
       else if (data.type === 'done') { this.#waiting.get(data.id)?.resolve(data); this.#waiting.delete(data.id); } else this.#end(data.message);
     };
     this.#worker.onerror = () => this.#end('The LaTeX engine could not be loaded. Check the connection and try again.');
-    this.#worker.postMessage({ type: 'load', base, bytes: SIZE });
+    this.#worker.postMessage({ type: 'load', base });
   }
 
   /** @param {[string, string | Uint8Array][]} files  @returns {Promise<{pdf: Uint8Array | null, log: string}>} */

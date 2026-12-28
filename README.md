@@ -81,6 +81,10 @@ Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, a
 
 The inspector, undo, saving, the Add menu and command search need no further work.
 
+## Put it on a website
+
+Any static file server can serve this folder as it is. Some hosts refuse compressed files; `node tools/hosted.js <empty folder>` makes a copy without any, 150 MB instead of 60 MB.
+
 ## Third-party code
 
 Everything is in the repository, so the app needs no network. The larger parts load when their tab is first used.

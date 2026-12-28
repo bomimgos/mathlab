@@ -1,0 +1,1 @@
+{ "python": "python_stdlib.zip", "library": ["sympy.bin"], "solver": "../../src/algebra/solver.py" }

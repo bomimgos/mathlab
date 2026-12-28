@@ -3,19 +3,35 @@
  * it can be stopped at any time by ending the worker.
  */
 import { loadPyodide } from '../../vendor/pyodide/pyodide.mjs';
+import { download, readJsonPack, response } from '../core/packs.js';
+import { zip } from '../core/zip.js';
 
 const LIBRARY = '/lib/algebra';
+const FOLDER = new URL('../../vendor/pyodide/', import.meta.url);
 
-async function bytes(path) {
-  const response = await fetch(new URL(path, import.meta.url));
-  if (!response.ok) throw new Error(`The algebra engine could not be loaded (${response.status})`);
-  return new Uint8Array(await response.arrayBuffer());
+/** Python wants its own library as one ZIP file. */
+async function standardLibrary(name) {
+  const url = new URL(name, FOLDER).href;
+  if (!name.endsWith('.json')) return url;
+  return URL.createObjectURL(new Blob([zip(readJsonPack(await download(url)))]));
+}
+
+function addFile(FS, path, data) {
+  FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+  FS.writeFile(path, data);
 }
 
 async function start() {
-  const [python, library, solver] = await Promise.all([loadPyodide(), bytes('../../vendor/pyodide/sympy.bin'), bytes('./solver.py')]);
-  python.unpackArchive(library, 'zip', { extractDir: LIBRARY });
-  python.FS.writeFile(`${LIBRARY}/solver.py`, solver);
+  const { python: standard, library, solver } = await (await response(new URL('files.json', FOLDER))).json();
+  const [python, code, ...packs] = await Promise.all([
+    standardLibrary(standard).then((stdLibURL) => loadPyodide({ stdLibURL })),
+    ...[solver, ...library].map(async (name) => (await response(new URL(name, FOLDER))).arrayBuffer()),
+  ]);
+  packs.forEach((pack, i) => {
+    if (library[i].endsWith('.json')) for (const [path, data] of readJsonPack(pack)) addFile(python.FS, `${LIBRARY}/${path}`, data);
+    else python.unpackArchive(pack, 'zip', { extractDir: LIBRARY });
+  });
+  addFile(python.FS, `${LIBRARY}/solver.py`, new Uint8Array(code));
   python.runPython(`import sys; sys.path.insert(0, '${LIBRARY}')`);
   return python.pyimport('solver').run;
 }

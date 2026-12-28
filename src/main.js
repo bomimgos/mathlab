@@ -173,7 +173,15 @@ add('File', [
     run: async () => { await navigator.clipboard.writeText(projectText()); report('Copied. Save the text as a .json file to open it later.'); },
   },
 ]);
-common.download = (content, name, type) => {
+// A copy hosted on claude.ai may not start downloads itself: there the host offers the file to the reader instead.
+const host = globalThis.claude?.use ? globalThis.claude.use('downloads').catch(() => null) : null;
+common.download = async (content, name, type) => {
+  const downloads = await host;
+  if (downloads) {
+    const filename = name.replace(/\.tex$/, '.txt'); // The host has no .tex among the endings it accepts.
+    try { await downloads.save({ filename, data: new Blob([content], { type }) }); } catch { report(`${filename} was not saved.`); }
+    return;
+  }
   const url = URL.createObjectURL(new Blob([content], { type }));
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);

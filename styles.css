@@ -192,7 +192,7 @@ h3 { margin-bottom: 8px; color: var(--quiet); }
 .readouts dt { grid-column: 1; white-space: nowrap; }
 .readouts dd { margin: 0; grid-column: 2; text-align: right; }
 .readouts dd.undefined { color: var(--error); }
-.readouts dd.formula { grid-column: 1 / -1; text-align: left; padding: 3px 0 4px; overflow-x: auto; scrollbar-width: thin; }
+.readouts dd.formula { grid-column: 1 / -1; text-align: left; padding: 3px 0 4px; overflow: auto hidden; scrollbar-width: thin; }
 math { font: inherit; font-size: 14px; }
 mi { text-transform: none; } /* browsers would swap single letters for italic ones, which the typeface does not have */
 mtable.vector { border: solid currentColor; border-width: 0 1.5px; border-radius: 9px; padding: 0 4px; }
@@ -255,16 +255,16 @@ mtd { text-align: left; padding: 2px 4px; }
 .primary { background: #324566; }
 .primary:hover:enabled { background: #3d557e; }
 .entry-line .primary { padding: 8px 14px; white-space: nowrap; }
-.entry-preview { padding: 10px 14px; border-top: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; }
+.entry-preview { padding: 10px 14px; border-top: 1px solid var(--line); overflow: auto hidden; scrollbar-width: thin; }
 .entry-preview:empty { display: none; }
 .entry-preview .problem { padding: 0; }
 .entry-preview math, .asked math { font-size: 18px; }
 .answers { list-style: none; padding: 0; margin: 16px auto 0; display: grid; gap: 12px; }
 .answer-card { padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .answer-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.asked { overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.asked { overflow: auto hidden; scrollbar-width: thin; padding: 3px 0 5px; }
 .card-tools { flex: none; display: flex; color: var(--quiet); }
-.answer { display: flex; align-items: center; gap: 10px; padding: 6px 0 4px; overflow-x: auto; scrollbar-width: thin; }
+.answer { display: flex; align-items: center; gap: 10px; padding: 6px 0 4px; overflow: auto hidden; scrollbar-width: thin; }
 .answer math { font-size: 22px; }
 .answer .equals { font-size: 22px; color: var(--quiet); }
 .decimal { color: var(--quiet); padding: 2px 0; }
@@ -276,7 +276,7 @@ mtd { text-align: left; padding: 2px 4px; }
 .steps ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 12px; }
 .steps li::marker { color: var(--quiet); }
 .steps p { margin: 2px 0 0; color: var(--quiet); max-width: 68ch; }
-.step-math { overflow-x: auto; scrollbar-width: thin; padding: 6px 0; }
+.step-math { overflow: auto hidden; scrollbar-width: thin; padding: 6px 0; }
 .step-math math { font-size: 17px; }
 .answer-card footer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .answer-card footer button { border: 1px solid var(--line); }

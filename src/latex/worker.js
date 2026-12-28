@@ -18,44 +18,21 @@ const START = '\\AddToHook{package/fontenc/after}{\\RequirePackage{lmodern}}\\in
 const CARRIED = ['aux', 'toc', 'out', 'lof', 'lot', 'thm'];
 
 let engine;   // Promise<{ code: WebAssembly.Module, files: [path, bytes][] }>
-let expected = 0;
-let received = 0;
 
 function report(stage, done = null) {
   self.postMessage({ type: 'progress', stage, done });
 }
 
-async function download(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not load the LaTeX engine (${response.status}).`);
-  const watched = new TransformStream({
-    transform(chunk, controller) {
-      received += chunk.length;
-      report('download', expected ? Math.min(1, received / expected) : null);
-      controller.enqueue(chunk);
-    },
-  });
-  const plain = response.body.pipeThrough(watched).pipeThrough(new DecompressionStream('gzip'));
-  return new Response(plain).arrayBuffer();
-}
-
-function unpack(buffer) {
-  const size = new DataView(buffer).getUint32(0, true);
-  const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)));
-  let at = 4 + size;
-  return index.map(([path, length]) => {
-    const file = [path, new Uint8Array(buffer, at, length)];
-    at += length;
-    return file;
-  });
-}
-
-async function load(base, bytes) {
-  expected = bytes;
+async function load(base) {
+  const { response, download, readJsonPack, readBinaryPack } = await import('../core/packs.js');
+  const { bytes, program, tree } = await (await response(`${base}files.json`)).json();
+  let received = 0;
+  const watch = (count) => { received += count; report('download', Math.min(1, received / bytes)); };
   importScripts(`${base}busytex.js`);
-  const [wasm, pack] = await Promise.all([download(`${base}busytex.bin`), download(`${base}texmf.bin`)]);
+  const [wasm, ...packs] = await Promise.all([program, ...tree].map((name) => download(base + name, watch)));
   report('start');
-  return { code: await WebAssembly.compile(wasm), files: unpack(pack) };
+  const files = packs.flatMap((pack, i) => (tree[i].endsWith('.json') ? readJsonPack(pack) : readBinaryPack(pack)));
+  return { code: await WebAssembly.compile(wasm), files };
 }
 
 function makeFolders(FS, path, made) {
@@ -129,7 +106,7 @@ async function compile({ files }) {
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === 'load') {
-      engine ??= load(data.base, data.bytes);
+      engine ??= load(data.base);
       await engine;
       self.postMessage({ type: 'ready' });
     } else if (data.type === 'compile') {
