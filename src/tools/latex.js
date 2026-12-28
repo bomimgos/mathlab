@@ -4,6 +4,7 @@ import { captionOf } from '../latex/caption.js';
 import { Compiler } from '../latex/compiler.js';
 import { createEditor } from '../latex/editor.js';
 import { createFigurePanel } from '../latex/figure-panel.js';
+import { createNodePanel } from '../latex/node-panel.js';
 import { Figures } from '../latex/figures.js';
 import { readLog } from '../latex/log.js';
 import { createPdfView } from '../latex/pdf-view.js';
@@ -11,14 +12,21 @@ import { documentClass, figureBlock, included, insertBlock, PAGE_SETTINGS, pageS
 import { SpacePainter } from '../latex/space-painter.js';
 import { outline } from '../latex/structure.js';
 import { TEMPLATES } from '../latex/templates.js';
+import { describe } from '../nodes/describe.js';
+import { graphOf } from '../nodes/storage.js';
+import { naturalWidth } from '../nodes/tikz.js';
 import { h } from '../ui/dom.js';
 import { choiceField } from '../ui/fields.js';
 import { menuButton } from '../ui/menu.js';
+import { nodePalette } from './nodes.js';
 import { formatPoint } from './plane.js';
 
 const MAX_TEXT = 2_000_000;
 const small = matchMedia('(max-width: 820px)');
-const KINDS = { plane: '2D graph', space: '3D scene' };
+const KINDS = { plane: '2D graph', space: '3D scene', nodes: 'Node graph' };
+const TABS = { plane: '2D', space: '3D', nodes: 'Nodes' };
+const PAGE = 12.2; // width of the text in centimetres, about
+const DRAWN = 0.7; // size of a node graph on the page, where 1 gives letters of 10 pt
 const isMac = /Mac|iP(hone|ad)/.test(navigator.platform);
 
 const HEADINGS = [['section', 'Section'], ['subsection', 'Subsection'], ['subsubsection', 'Subsubsection'], ['paragraph', 'Paragraph with a title'], [null, 'Plain text']];
@@ -57,7 +65,7 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
     icon('•', 'List with points', () => editor.list('itemize')), icon('1.', 'Numbered list', () => editor.list('enumerate')),
     menuButton('Formula', () => FORMULAS.map(choice)), menuButton('Insert', () => BLOCKS.map(choice)),
     menuButton('Graph', () => [
-      ...Object.entries(KINDS).map(([kind, title]) => ({ title, hint: `What the ${kind === 'plane' ? '2D' : '3D'} tab shows now`, run: () => insertGraph(kind) })),
+      ...Object.entries(KINDS).map(([kind, title]) => ({ title, hint: `What the ${TABS[kind]} tab shows now`, run: () => insertGraph(kind) })),
       ...figures.all().map(({ name }) => ({ title: `Edit ${name}`, run: () => choose(name) })),
     ], { hint: 'Insert a graph where the cursor is' }),
     menuButton('Fold', () => [
@@ -183,7 +191,7 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
       h('button', { type: 'button', class: 'title', onclick: () => choose(name) }, name, h('small', {}, used.has(name) ? KINDS[kind] : `${KINDS[kind]}, not in the text`)),
       used.has(name) ? null : h('button', { type: 'button', onclick: () => putInText(name) }, 'Insert'),
       used.has(name) ? null : h('button', { type: 'button', title: 'Delete', 'aria-label': `Delete ${name}`, onclick: () => figures.remove(name) }, '×')))
-      : [h('li', { class: 'quiet' }, 'Graph in the bar above the text inserts what the 2D or 3D tab shows.')]));
+      : [h('li', { class: 'quiet' }, 'Graph in the bar above the text inserts what the 2D, 3D or Nodes tab shows.')]));
     const settings = pageSettings(text);
     page.hidden = !settings || documentClass(text) === 'beamer';
     if (settings) for (const { name, update } of pageFields) update(settings[name]);
@@ -204,7 +212,7 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
     if (!name || !figures.get(name)) { left.replaceChildren(home); refresh(); shell.refresh(); return; }
     const { kind } = figures.get(name);
     try {
-      panel = createFigurePanel({ figures, painter, parts, report, formatPoint, width: widthOf, setWidth: (each, value) => editor.apply(setWidth(editor.text, each, value)) }, name, {
+      panel = (kind === 'nodes' ? createNodePanel : createFigurePanel)({ figures, palette: () => nodePalette(appearance), painter, parts, report, formatPoint, width: widthOf, setWidth: (each, value) => editor.apply(setWidth(editor.text, each, value)) }, name, {
         back: () => choose(null),
         find: () => { const at = included(editor.text).find((each) => each.name === name)?.from; if (at === undefined) report(`${name} is not in the text.`); else editor.goTo(editor.view.state.doc.lineAt(at).number); },
         open: () => openIn(kind, figures.get(name)),
@@ -235,12 +243,18 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
     const joined = before.length > 1 ? [{ ...before[0], insert: before.map(({ insert }) => insert).join('') }] : before;
     editor.apply([...joined, { from: edit.from, to: edit.to, insert: edit.insert }], { cursor: edit.cursor + joined.reduce((sum, { insert }) => sum + insert.length, 0), show: true });
   }
-  const putInText = (name, caption = figures.get(name).caption) => write(figureBlock(name, caption), ['graphicx']);
+  function putInText(name) {
+    const { kind, caption, graph } = figures.get(name);
+    if (kind !== 'nodes') { write(figureBlock(name, caption), ['graphicx']); return; }
+    // Letters should come out a little smaller than those of the text, whatever the size of the graph.
+    const share = Math.max(0.1, Math.min(1, Math.round(((naturalWidth(graphOf(graph)) * DRAWN) / PAGE) * 20) / 20));
+    write(figureBlock(name, caption, { drawn: true, share }), ['graphicx', 'tikz']);
+  }
   /** A caption that was written by the app follows its graph. One that a person changed stays as it is. */
   function followCaption() {
-    const { name, kind, caption: old } = figures.get(panel.name) ?? {};
+    const { name, caption: old } = figures.get(panel.name) ?? {};
     if (!name) return;
-    const caption = captionOf(panel.session, kind);
+    const caption = panel.caption();
     if (caption === old) return;
     const { text } = editor, near = included(text).find((each) => each.name === name);
     const at = near ? text.indexOf(`\\caption{${old}}`, near.to) : -1;
@@ -250,10 +264,10 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
 
   function insertGraph(kind) {
     const taken = capture(kind);
-    if (!taken) { report(`The ${kind === 'plane' ? '2D' : '3D'} tab is empty, so there is nothing to insert.`); return; }
-    const caption = captionOf(figures.session(taken), kind);
+    if (!taken) { report(`The ${TABS[kind]} tab is empty, so there is nothing to insert.`); return; }
+    const caption = kind === 'nodes' ? describe(graphOf(taken.graph)).caption : captionOf(figures.session(taken), kind);
     const name = figures.add({ kind, ...taken, caption });
-    putInText(name, caption);
+    putInText(name);
     report(`Inserted as ${name}${shell.active.id === 'latex' ? '' : ', below the last one'}.`);
     if (shell.active.id === 'latex') choose(name);
   }
@@ -300,7 +314,7 @@ export function createLatexTool({ parts, commands, report, shell, changed, stats
     onShown: () => { compiler.warm(); editor.view.requestMeasure(); listSoon(); },
     onArranged: () => { place(); editor.view.requestMeasure(); count(); },
     /** Another tool hands over a formula. */
-    insertTex(text) { write(text, ['amsmath']); report('Inserted in the LaTeX text.'); },
+    insertTex(text, packages = ['amsmath']) { write(text, packages); report('Inserted in the LaTeX text.'); },
     setLook(_, { rebuild }) { if (rebuild || painter.element.isConnected) painter.restyle(); else painter.style++; panel?.setLook(); },
     clear: () => replaceText(TEMPLATES.at(-1).text),
     undo: () => (own()?.undoLabel ? own().undo() : editor.undo()),

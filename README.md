@@ -1,8 +1,14 @@
 # MathLab
 
-An interactive 3D laboratory for university mathematics. You type mathematics, see it at once, grab it, and read exact quantities from it.
+A mathematics laboratory in the browser. One app with five tabs that share their work:
 
-Six modules are built: parametric surfaces with tangent planes, linear transformations, vector calculus, differential geometry, graphs with polyhedra, and higher dimensions.
+| Tab | What it does |
+| --- | --- |
+| 3D | Surfaces with tangent planes, linear transformations, vector calculus, differential geometry, polyhedra, higher dimensions |
+| 2D | A graphing calculator: functions, equations, inequalities, points, sliders |
+| Nodes | Graphs of nodes and edges, drawn by hand, from a list of well-known ones, or read from a picture |
+| Calculator | Algebra, equations, derivatives, integrals and limits with their steps, by clicking or typing |
+| LaTeX | A text editor and real pdfTeX, with graphs from the other tabs that stay editable |
 
 ## Run it
 
@@ -10,13 +16,22 @@ You need Node 20 or newer. There is nothing to install.
 
 ```
 npm start        # then open http://localhost:8000
-npm test         # mathematical and document tests
+npm test         # tests of the mathematics, the files and the text
 npm run bench    # how long a slider step takes
 ```
 
 Any static file server works as well. Opening `index.html` directly does not, because browsers do not load ES modules from `file://` pages.
 
 ## Use it
+
+- **One** shows one tab. **Split** shows two side by side; drag the line between them.
+- **Insert in LaTeX** in the 3D, 2D and Nodes tabs puts what you see into the text, below the last graph. Choose a graph in the left panel of the LaTeX tab to change its width, view, objects and colours. Your changes show with the next Compile (Ctrl Enter).
+- In the LaTeX tab, click the arrow beside a line number to minimise a section, formula, figure or the preamble. The Fold menu does it for all of them.
+- In the calculator, type `x^2 = 5x - 6`, `d/dx sin(x)/x`, `int x*cos(x) dx` or `lim x->0 of sin(x)/x`, or pick what to do and click the keys. Answers can be plotted in 2D or put into the text.
+- In the 2D tab, type `y = x^2`, `f(x) = sin(x)`, `x^2 + y^2 = 4`, `y > 2x` or `(1, 2)`.
+- In the Nodes tab, N adds nodes, L draws edges, V selects and T cuts. Paste a picture of a graph to get nodes and edges from it.
+
+In the 3D tab:
 
 - Type a formula such as `(R + a*cos(v))*cos(u)`. Multiplication signs are optional in `2u` or `3sin(v)`.
 - Any unknown name can become a parameter with a slider.
@@ -45,11 +60,16 @@ Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, a
 
 | Folder | Responsibility | May import |
 | --- | --- | --- |
-| `src/math` | Parser, exact derivatives, derivative formulas, surfaces, matrices, fields, flux, flow lines, curvature, geodesics, hulls, polyhedra, graphs, polytopes, shadows of surfaces in 4D | nothing |
+| `src/math` | Parser, curves in the plane, exact derivatives, derivative formulas, surfaces, matrices, fields, flux, flow lines, curvature, geodesics, hulls, polyhedra, graphs, polytopes, shadows of surfaces in 4D | nothing |
 | `src/core` | Document, undo, dependency graph, files, the choices of the Appearance window (`looks.js`) | `math` |
+| `src/plane` | Drawing the 2D plane, on the screen and as PDF | `core`, `math` |
+| `src/nodes` | Graphs of nodes and edges: model, tools, drawing, layout, TikZ, reading pictures | `core`, `math`, `ui` |
+| `src/algebra` | SymPy in a worker (`solver.py`), and what a typed problem means | `core`, `math` |
+| `src/latex` | Text editor, compiler, page, and the graphs of a text | all except `tools` |
 | `src/render` | Camera, grid, picking, drawing on demand | `core`, Three.js |
 | `src/ui` | Panels, menus, commands | `core`, `math` |
 | `src/modules` | One folder per subject | all except `ui` and other modules |
+| `src/tools` | One file per tab, with its panels and commands | all except other tools |
 | `src/main.js` | Connects everything | all |
 
 ## Add a module
@@ -62,6 +82,14 @@ Formulas know `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs`, a
 The inspector, undo, saving, the Add menu and command search need no further work.
 
 ## Third-party code
+
+Everything is in the repository, so the app needs no network. The larger parts load when their tab is first used.
+
+`vendor/tex` holds pdfTeX as WebAssembly and the LaTeX files it needs, 37 MB. Its README lists the licences and how it was made.
+
+`vendor/pyodide` holds Python as WebAssembly with SymPy, 13 MB (MPL 2.0 and BSD). `vendor/codemirror` holds the text editor (MIT) and `vendor/pdfjs` shows the compiled page (Apache 2.0).
+
+`src/nodes/fontdata.js` holds the letters used for reading pictures: Latin Modern (GUST Font License), Liberation (SIL Open Font License) and DejaVu (Bitstream Vera licence).
 
 `vendor/three` holds an unmodified copy of Three.js 0.187.0 (MIT licence).
 

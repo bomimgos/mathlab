@@ -1,5 +1,5 @@
 /**
- * The graphs of a text. Each one is a copy of what the 2D or 3D tab showed when it was put in, with its own view and
+ * The graphs of a text. Each one is a copy of what the 2D, 3D or Nodes tab showed when it was put in, with its own view and
  * settings, so that later work in those tabs does not change a page that is already written.
  */
 import { Emitter } from '../core/emitter.js';
@@ -7,6 +7,8 @@ import { MathDocument } from '../core/document.js';
 import { Evaluator } from '../core/evaluator.js';
 import { PRINT } from '../core/looks.js';
 import { checkObjects } from '../core/storage.js';
+import { checkGraph, graphOf } from '../nodes/storage.js';
+import { graphToTikz } from '../nodes/tikz.js';
 import { toPdf } from '../plane/paint-pdf.js';
 import { PLANE_OPTIONS, PlaneScene } from '../plane/scene.js';
 
@@ -18,8 +20,8 @@ const MAX = 200;
 export const LOOKS = [['print', PRINT.name], ['screen', 'As in the app']];
 
 /**
- * @typedef {{name: string, kind: 'plane' | 'space' | 'nodes', objects: object[], view: object, shape: number, look: string, grid?: boolean, caption: string}} Figure
- *   `shape` is height divided by width, and `caption` the one that the app wrote
+ * @typedef {{name: string, kind: 'plane' | 'space' | 'nodes', objects?: object[], graph?: object, view?: object, shape?: number, look?: string, grid?: boolean, caption: string}} Figure
+ *   `nodes` has a `graph` and no objects, view or look, `shape` is height divided by width, and `caption` the one that the app wrote
  */
 
 /** Emits 'change' with the name of a figure, or null for a change of the list. */
@@ -71,7 +73,9 @@ export class Figures extends Emitter {
 
   /** The file that LaTeX includes: [name, bytes]. Kept until something about the figure changes. */
   async file(name) {
-    const figure = this.get(name), environment = this.look(figure);
+    const figure = this.get(name);
+    if (figure.kind === 'nodes') return [`${name}.tex`, `${graphToTikz(graphOf(figure.graph), { scale: 1 })}%\n`]; // TeX draws these itself
+    const environment = this.look(figure);
     const key = JSON.stringify([{ ...figure, caption: null }, environment.id, figure.kind === 'space' && this.painter().style]);
     const known = this.#made.get(name);
     if (known?.key === key) return known.file;
@@ -109,13 +113,15 @@ export class Figures extends Emitter {
     const lost = [];
     for (const figure of (Array.isArray(saved) ? saved : []).slice(0, MAX)) {
       try {
-        if (!/^[a-z]+-\d{1,6}$/.test(figure.name) || !['plane', 'space'].includes(figure.kind)) throw new Error('unknown kind of graph');
+        if (!/^[a-z]+-\d{1,6}$/.test(figure.name) || !['plane', 'space', 'nodes'].includes(figure.kind)) throw new Error('unknown kind of graph');
+        const caption = typeof figure.caption === 'string' ? figure.caption.slice(0, 1000) : 'Caption';
+        if (figure.kind === 'nodes') { this.#list.set(figure.name, { name: figure.name, kind: 'nodes', graph: checkGraph(figure.graph), caption }); continue; }
         const objects = checkObjects(figure, this.registry);
         this.#list.set(figure.name, {
           name: figure.name, kind: figure.kind, objects, view: figure.view && typeof figure.view === 'object' ? figure.view : null,
           shape: Number.isFinite(figure.shape) ? Math.max(0.2, Math.min(2, figure.shape)) : 0.75,
           look: LOOKS.some(([id]) => id === figure.look) ? figure.look : 'print', grid: figure.grid !== false,
-          caption: typeof figure.caption === 'string' ? figure.caption.slice(0, 1000) : 'Caption',
+          caption,
         });
       } catch { lost.push(String(figure?.name ?? '?').slice(0, 40)); }
     }

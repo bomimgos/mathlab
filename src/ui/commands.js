@@ -41,7 +41,9 @@ export class Commands {
     // An editor with its own history undoes its own typing.
     if (modifier && typing?.closest('[data-keys=own]') && /^[zyd]$/i.test(event.key)) return;
     const pressed = `${modifier ? 'Mod+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key.length === 1 ? event.key.toUpperCase() : event.key}`;
-    const command = this.all().find((each) => each.keys?.includes(pressed) && this.applies(each));
+    // One key can mean different things in different tabs, so a command that is of use now goes first.
+    const all = this.all().filter((each) => each.keys?.includes(pressed) && this.applies(each));
+    const command = all.find(({ id }) => this.enabled(id)) ?? all[0];
     if (!command) return;
     event.preventDefault();
     this.run(command.id);

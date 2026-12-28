@@ -14,10 +14,12 @@ import * as linear from './modules/linear/index.js';
 import * as parameters from './modules/parameters/index.js';
 import * as plane from './modules/plane/index.js';
 import * as surfaces from './modules/surfaces/index.js';
+import { nodeExamples } from './nodes/examples.js';
 import { useColors } from './render/colors.js';
 import { lightSurfaces } from './render/surface-view.js';
 import { createCalculatorTool } from './tools/calculator.js';
 import { createLatexTool } from './tools/latex.js';
+import { createNodesTool } from './tools/nodes.js';
 import { createPlaneTool } from './tools/plane.js';
 import { createSpaceTool } from './tools/space.js';
 import { createAppearanceWindow } from './ui/appearance.js';
@@ -74,24 +76,27 @@ const calculator = createCalculatorTool({
   },
   insertTex: (text) => latex.insertTex(text),
 });
+const nodes = createNodesTool({ ...common, ...speaking('nodes'), insertTikz: (code) => { latex.insertTex(`\\begin{center}\n${code}\n\\end{center}`, ['graphicx', 'tikz']); shell.open('latex'); } });
 const source = { space, plane: flat };
 const latex = createLatexTool({
   ...common, ...speaking('latex'),
   download: (...file) => common.download(...file),
   /** What a graph tab shows now, as a figure for the text. */
   capture(kind) {
+    if (kind === 'nodes') return nodes.capture();
     const objects = partOf(doc, evaluator, kind);
     if (!objects.some(({ visible, type }) => visible && (registry.get(type).home ?? 'space') === kind) || !source[kind].save) return null;
     return { objects, view: source[kind].save(), ...source[kind].frame() };
   },
   /** The way back: put the objects of a figure in their tab. */
-  openIn(kind, { objects, view }) {
+  openIn(kind, { objects, view, graph }) {
+    if (kind === 'nodes') { nodes.openGraph(graph); shell.open(kind); return; }
     replacePart({ document: doc, evaluator, selection: source[kind].selection }, objects, kind, 'Open graph');
     source[kind].open(view);
     shell.open(kind);
   },
 });
-const tools = [space, flat, calculator, latex];
+const tools = [space, flat, nodes, calculator, latex];
 
 for (const tool of tools) shell.add(tool);
 const active = () => shell.active;
@@ -105,7 +110,10 @@ function applyLook(changed = null) {
 }
 applyLook();
 appearance.on('change', ({ name, before }) => {
-  if (name === 'colors') recolor(doc, before, appearance.get('colors').objects, { merge: 'appearance.colors' });
+  if (name === 'colors') {
+    recolor(doc, before, appearance.get('colors').objects, { merge: 'appearance.colors' });
+    nodes.recolor(before, appearance.get('colors').objects);
+  }
   applyLook(name);
   rememberedLook.write(appearance.toText());
 });
@@ -184,7 +192,7 @@ add('Edit', [
   },
   { id: 'object.deselect', title: 'Clear selection', keys: ['Escape'], enabled: () => chosen() !== null, run: () => active().selection.set(null) },
 ]);
-add('Add', ['space', 'plane'].map((kind) => ({ id: `${kind}.insert`, tool: kind, title: 'Insert in LaTeX', about: 'Puts this graph into the text, below the last one', keys: ['L'], run: () => latex.insertGraph(kind) })));
+add('Add', [['space', 'L'], ['plane', 'L'], ['nodes', 'I']].map(([kind, key]) => ({ id: `${kind}.insert`, tool: kind, title: 'Insert in LaTeX', about: 'Puts this graph into the text, below the last one', keys: [key], run: () => latex.insertGraph(kind) })));
 add('View', [
   ...tools.map(({ id, title }) => ({ id: `tab.${id}`, title: `Go to ${title}`, group: 'Tabs', run: () => shell.open(id) })),
   { id: 'view.split', title: 'Split in two halves', checked: () => shell.split, keys: ['Mod+\\'], run: () => shell.setSplit(!shell.split) },
@@ -198,7 +206,7 @@ evaluator.on('evaluated', () => { shell.refresh(); saveSoon(); });
 shell.on('arranged', () => { shell.setStats(''); saveSoon(); });
 
 // Start with the last session, or with examples on the first visit.
-const firstVisit = () => { space.start(examples[0]); flat.start(plane.planeExamples[1]); };
+const firstVisit = () => { space.start(examples[0]); flat.start(plane.planeExamples[1]); nodes.start(nodeExamples[0]); };
 try {
   const saved = autosave.read();
   if (saved) open(saved);

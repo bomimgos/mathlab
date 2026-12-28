@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "An interactive 3D laboratory for university mathematics",
+  "description": "A mathematics laboratory in the browser: 3D and 2D graphs, node graphs, algebra and LaTeX",
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node tools/serve.js",

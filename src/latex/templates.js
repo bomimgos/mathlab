@@ -30,7 +30,7 @@ Lines of a calculation stay aligned at the equals sign:
 \end{align}
 
 \section{A graph}
-Put the cursor here and choose Graph to insert what is open in the 2D or 3D tab.
+Put the cursor here and choose Graph to insert what is open in the 2D, 3D or Nodes tab.
 
 \end{document}
 `,

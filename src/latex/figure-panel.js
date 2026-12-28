@@ -8,7 +8,9 @@ import { choiceField, toggleField } from '../ui/fields.js';
 import { createGraphSettings } from '../ui/graph-settings.js';
 import { createInspector } from '../ui/inspector.js';
 import { createOutliner } from '../ui/outliner.js';
+import { captionOf } from './caption.js';
 import { LOOKS, WIDTH } from './figures.js';
+import { createPageFields } from './page-fields.js';
 
 const SHAPES = [['0.5', 'Wide, 2 to 1'], ['0.625', 'Wide, 8 to 5'], ['0.75', 'Usual, 4 to 3'], ['1', 'Square'], ['1.25', 'Tall, 4 to 5']];
 const HOMES = { plane: '2D', space: '3D' };
@@ -19,7 +21,7 @@ const HOMES = { plane: '2D', space: '3D' };
  * @param {string} name
  * @param {{back: () => void, refresh: () => void, open: () => void, find: () => void}} actions
  */
-export function createFigurePanel({ figures, painter, parts, report, formatPoint, width, setWidth }, name, { back, refresh, open, find }) {
+export function createFigurePanel({ figures, painter, parts, report, formatPoint, width, setWidth }, name, actions) {
   const start = figures.get(name);
   const isPlane = start.kind === 'plane';
   // The picture is laid out at the size it has on the page and then scaled to the panel, so both look the same.
@@ -35,7 +37,7 @@ export function createFigurePanel({ figures, painter, parts, report, formatPoint
     const selection = new Selection(document);
     own = { document, evaluator, selection, get colors() { return parts.colors; } };
     const defineParameter = parts.definer(own);
-    const actions = { run: (id) => { if (id === 'object.delete') document.transact('Delete', (edit) => edit.remove(selection.id)); } };
+    const commands = { run: (id) => { if (id === 'object.delete') document.transact('Delete', (edit) => edit.remove(selection.id)); } };
     if (isPlane) {
       view = new PlaneView(box, { document, evaluator, landmarks, formatPoint });
       settings = createGraphSettings({ view, report });
@@ -50,7 +52,7 @@ export function createFigurePanel({ figures, painter, parts, report, formatPoint
     const grid = toggleField({ label: 'Grid and axes', onChange: (value) => { figures.set(name, { grid: value }); painter.viewport.setGridVisible(value); } });
     grid.update(start.grid !== false);
     inspector = createInspector({
-      ...own, defineParameter, commands: actions, duplicate: false, report,
+      ...own, defineParameter, commands, duplicate: false, report,
       idle: isPlane ? settings.element : h('section', {}, h('h3', {}, 'Scene'), grid.element),
       surroundings: isPlane ? () => ({ window: view.window, others: [] }) : undefined,
     });
@@ -88,34 +90,22 @@ export function createFigurePanel({ figures, painter, parts, report, formatPoint
     onChange: (value) => { figures.set(name, { shape: Number(value) }); setShape(); },
   });
   const look = choiceField({ label: 'Colours', options: () => LOOKS, onChange: (value) => { figures.set(name, { look: value }); setLook(); } });
-  const share = h('input', { type: 'range', min: 0.2, max: 1, step: 0.05, 'aria-label': 'Width on the page' });
-  const shareText = h('span', { class: 'share' });
-  share.addEventListener('input', () => setWidth(name, Number(share.value)));
-  const button = (title, run, hint) => h('button', { type: 'button', onclick: run, title: hint }, title);
-  const home = HOMES[start.kind];
+  const page = createPageFields({ name, home: HOMES[start.kind], width, setWidth, actions }, [shape.element, look.element]);
 
   function update() {
-    const now = width(name);
-    share.disabled = Number.isNaN(now);
-    if (!Number.isNaN(now)) share.value = now;
-    share.style.setProperty('--at', `${((Number(share.value) - 0.2) / 0.8) * 100}%`);
-    shareText.textContent = Number.isNaN(now) ? 'set in the text' : `${Math.round(now * 100)}% of the text`;
+    page.update();
     shape.update(String(figures.get(name).shape));
     look.update(figures.get(name).look);
   }
   update();
 
   const element = h('div', { class: 'figure-panel' },
-    h('header', {}, button('‹ Back', back), h('strong', {}, name)),
-    frame,
-    h('section', { class: 'figure-page' },
-      h('div', { class: 'field' }, h('label', {}, h('span', {}, 'Width'), h('span', { class: 'share-line' }, share, shareText))), shape.element, look.element,
-      h('p', { class: 'quiet' }, 'Changes appear on the page with the next Compile.'),
-      h('div', { class: 'actions' }, button('Find in text', find), button(`Open in ${home}`, open, `Put these objects in the ${home} tab to work on them there`), button(`Update from ${home}`, refresh, `Take what the ${home} tab shows now`))),
+    page.header, frame, page.section,
     lines, inspector.element);
 
   return {
-    name, element, update, session, document: session.document,
+    name, element, update, document: session.document,
+    caption: () => captionOf(session, start.kind),
     setLook,
     close() { fit.disconnect(); for (const stop of stops) stop(); box.replaceChildren(); },
   };

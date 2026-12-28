@@ -128,22 +128,30 @@ export function setPage(text, name, value) {
 
 // ---- Graphs ------------------------------------------------------------------------------------------------------------
 
+const WIDTH = String.raw`([\d.]*)\s*\\(?:text|line|column)width`;
 const INCLUDE = /\\includegraphics\s*(?:\[([^\]]*)\])?\s*\{([^}]*)\}/g;
+/** A graph that TeX draws from a file of commands, stretched to a width. */
+const DRAWN = new RegExp(String.raw`\\resizebox\s*\{\s*(?:${WIDTH})?[^}]*\}\s*\{!\}\s*\{\s*\\input\s*\{([^}]*)\}\s*\}`, 'g');
+const number = (match) => (match ? Number(match[1] || 1) : NaN);
 
 /** Every picture that the text includes, with where its options stand. */
-export const included = (text) => [...visible(text).matchAll(INCLUDE)].map((match) => ({
-  name: match[2].trim().replace(/\.(pdf|png)$/, ''), options: match[1] ?? '', from: match.index, to: match.index + match[0].length,
-  width: Number(/(?:^|,)\s*width\s*=\s*([\d.]*)\s*\\(?:text|line|column)width/.exec(match[1] ?? '')?.[1] || (/width\s*=\s*\\(?:text|line|column)width/.test(match[1] ?? '') ? 1 : NaN)),
-}));
+export function included(text) {
+  const code = visible(text);
+  return [
+    ...[...code.matchAll(INCLUDE)].map((match) => ({ name: match[2].trim().replace(/\.(pdf|png)$/, ''), drawn: false, options: match[1] ?? '', width: number(new RegExp(`(?:^|,)\\s*width\\s*=\\s*${WIDTH}`).exec(match[1] ?? '')), match })),
+    ...[...code.matchAll(DRAWN)].map((match) => ({ name: match[2].trim().replace(/\.tex$/, ''), drawn: true, options: '', width: match[1] === undefined ? NaN : Number(match[1] || 1), match })),
+  ].map(({ match, ...rest }) => ({ ...rest, from: match.index, to: match.index + match[0].length })).sort((a, b) => a.from - b.from);
+}
 
-/** The block that shows a graph. */
-export const figureBlock = (name, caption = 'Caption') =>
-  `\\begin{figure}[!ht]\n  \\centering\n  \\includegraphics[width=0.7\\textwidth]{${name}}\n  \\caption{${caption}}\n  \\label{fig:${name}}\n\\end{figure}`;
+const picture = (name, share, { drawn, options = [] }) => (drawn ? `\\resizebox{${share}\\textwidth}{!}{\\input{${name}}}` : `\\includegraphics[${[`width=${share}\\textwidth`, ...options].join(',')}]{${name}}`);
+
+/** The block that shows a graph. @param {{drawn?: boolean, share?: number}} [how] `drawn` is for a file of commands rather than a picture */
+export const figureBlock = (name, caption = 'Caption', { drawn = false, share = 0.7 } = {}) =>
+  `\\begin{figure}[!ht]\n  \\centering\n  ${picture(name, share, { drawn })}\n  \\caption{${caption}}\n  \\label{fig:${name}}\n\\end{figure}`;
 
 /** Edits that give every use of a graph a width, as a share of the text. */
 export function setWidth(text, name, share) {
-  return included(text).filter((each) => each.name === name).map(({ from, to, options }) => {
-    const rest = options.split(',').map((each) => each.trim()).filter((each) => each && !/^width\s*=/.test(each));
-    return { from, to, insert: `\\includegraphics[${[`width=${share}\\textwidth`, ...rest].join(',')}]{${name}}` };
-  });
+  return included(text).filter((each) => each.name === name).map(({ from, to, options, drawn }) => ({
+    from, to, insert: picture(name, share, { drawn, options: options.split(',').map((each) => each.trim()).filter((each) => each && !/^width\s*=/.test(each)) }),
+  }));
 }
