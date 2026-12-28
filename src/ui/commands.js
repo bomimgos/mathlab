@@ -7,7 +7,16 @@
  * @typedef {{id: string, title: string, group: string, tool?: string, keys?: string[], about?: string,
  *   enabled?: () => boolean, checked?: () => boolean, run: () => any}} Command
  */
-const isMac = /Mac|iP(hone|ad)/.test(navigator.platform);
+const isMac = /Mac|iP(hone|ad)/.test(globalThis.navigator?.platform ?? '');
+
+/**
+ * The name of a key press as commands spell it, such as 'Mod+Shift+Z'. With Alt a Mac types another character, for
+ * example ¡ for 1, so there the place of the key on the keyboard counts.
+ */
+export function keyName({ key, code, altKey, ctrlKey, metaKey, shiftKey }) {
+  const plain = altKey ? /^(?:Digit|Numpad|Key)(.)$/.exec(code)?.[1] ?? key : key;
+  return `${ctrlKey || metaKey ? 'Mod+' : ''}${altKey ? 'Alt+' : ''}${shiftKey ? 'Shift+' : ''}${plain.length === 1 ? plain.toUpperCase() : plain}`;
+}
 
 export class Commands {
   #commands = new Map();
@@ -36,11 +45,11 @@ export class Commands {
     const modifier = event.ctrlKey || event.metaKey;
     const typing = event.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select, [contenteditable=true], [data-keys=own]');
     // Single keys belong to the text field, dialog or menu in use. Escape, for example, then closes a menu and nothing else.
-    if (!modifier && (typing || document.querySelector('dialog[open], :popover-open'))) return;
-    if (event.altKey) return;
+    if (!modifier && ((typing && !event.altKey) || document.querySelector('dialog[open], :popover-open'))) return;
+    if (event.altKey && modifier) return;
     // An editor with its own history undoes its own typing.
     if (modifier && typing?.closest('[data-keys=own]') && /^[zyd]$/i.test(event.key)) return;
-    const pressed = `${modifier ? 'Mod+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key.length === 1 ? event.key.toUpperCase() : event.key}`;
+    const pressed = keyName(event);
     // One key can mean different things in different tabs, so a command that is of use now goes first.
     const all = this.all().filter((each) => each.keys?.includes(pressed) && this.applies(each));
     const command = all.find(({ id }) => this.enabled(id)) ?? all[0];
@@ -51,4 +60,4 @@ export class Commands {
 }
 
 export const shortcutText = (command) => command.keys?.[0]
-  .replace('Mod+', isMac ? '⌘' : 'Ctrl ').replace('Shift+', isMac ? '⇧' : 'Shift ').replace('Delete', 'Del') ?? '';
+  .replace('Mod+', isMac ? '⌘' : 'Ctrl ').replace('Alt+', isMac ? '⌥' : 'Alt ').replace('Shift+', isMac ? '⇧' : 'Shift ').replace('Delete', 'Del') ?? '';

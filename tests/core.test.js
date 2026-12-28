@@ -33,6 +33,7 @@ import { parameter } from '../src/modules/parameters/index.js';
 import { examples as surfaceExamples } from '../src/modules/surfaces/examples.js';
 import { surfaceType } from '../src/modules/surfaces/surface-type.js';
 import { tangentPlaneType } from '../src/modules/surfaces/tangent-plane-type.js';
+import { keyName } from '../src/ui/commands.js';
 import { close, random } from './helpers.js';
 
 function workspace() {
@@ -459,4 +460,13 @@ test('a remembered look comes back, and damaged ones do no harm', () => {
   }
   one.reset();
   assert.equal(one.toText(), new Appearance().toText());
+});
+
+test('key presses are named by what is on the key, also where Alt types another character', () => {
+  const press = (key, code, held = {}) => keyName({ key, code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...held });
+  assert.equal(press('¡', 'Digit1', { altKey: true }), 'Alt+1');
+  assert.equal(press('1', 'Numpad1', { altKey: true }), 'Alt+1');
+  assert.equal(press('1', 'Digit1'), '1');
+  assert.equal(press('z', 'KeyZ', { metaKey: true, shiftKey: true }), 'Mod+Shift+Z');
+  assert.equal(press('Escape', 'Escape'), 'Escape');
 });

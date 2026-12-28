@@ -64,7 +64,7 @@ export class Shell extends Emitter {
     this.stage.append(tool.pane);
     tool.pane.addEventListener('pointerdown', () => this.#activate(tool.id), true);
     tool.pane.addEventListener('focusin', () => this.#activate(tool.id));
-    this.tabs.append(h('button', { type: 'button', role: 'tab', 'data-tool': tool.id, onclick: () => this.open(tool.id) }, tool.title));
+    this.tabs.append(h('button', { type: 'button', role: 'tab', 'data-tool': tool.id, 'data-command': `tab.${tool.id}`, onclick: () => this.open(tool.id) }, tool.title));
     if (!this.#state.panes.length) this.#state.panes = [tool.id, tool.id];
   }
 

@@ -203,7 +203,7 @@ add('Edit', [
 ]);
 add('Add', [['space', 'L'], ['plane', 'L'], ['nodes', 'I']].map(([kind, key]) => ({ id: `${kind}.insert`, tool: kind, title: 'Insert in LaTeX', about: 'Puts this graph into the text, below the last one', keys: [key], run: () => latex.insertGraph(kind) })));
 add('View', [
-  ...tools.map(({ id, title }) => ({ id: `tab.${id}`, title: `Go to ${title}`, group: 'Tabs', run: () => shell.open(id) })),
+  ...tools.map(({ id, title }, i) => ({ id: `tab.${id}`, title: `Go to ${title}`, group: 'Tabs', keys: [`Alt+${i + 1}`], run: () => shell.open(id) })),
   { id: 'view.split', title: 'Split in two halves', checked: () => shell.split, keys: ['Mod+\\'], run: () => shell.setSplit(!shell.split) },
   { id: 'view.appearance', title: 'Appearance', keys: ['A'], checked: () => looks.isOpen, run: () => looks.toggle() },
   { id: 'view.objects', title: 'Show or hide the left panel', keys: ['['], enabled: () => Boolean(active().left), run: () => shell.togglePanel('left') },
