@@ -473,6 +473,17 @@ mtd { text-align: left; padding: 2px 4px; }
 [data-desktop]:has(:popover-open, dialog[open]) .topbar { -webkit-app-region: no-drag; }
 [data-desktop] .topbar h1 { display: none; }
 
+/* A bar that gets narrow gives up space between its buttons first, and then buttons that a menu or a key has too. */
+.topbar > * { flex: none; }
+@media (max-width: 1300px) { .topbar .wide { display: none; } }
+@media (max-width: 1200px) {
+  .topbar { gap: 8px; }
+  .topbar nav, .topbar .tools, .tool-tabs { gap: 0; }
+  .topbar button { padding-inline: 8px; }
+}
+@media (max-width: 1050px) { .topbar .tools :is([data-command="edit.undo"], [data-command="edit.redo"]) { display: none; } }
+@media (max-width: 930px) { .topbar .send { display: none; } }
+
 @media (max-width: 820px) {
   :root { --foot: 46px; }
   .stage, .toggle-left .stage, .toggle-right .stage { left: 0; right: 0; }
