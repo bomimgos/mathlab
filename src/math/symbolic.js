@@ -206,6 +206,7 @@ const RULES = {
   exp: (x) => fn('exp', x),
   log: (x) => reciprocal(x),
   abs: (x) => prod(x, reciprocal(fn('abs', x))),
+  floor: () => ZERO, ceil: () => ZERO, round: () => ZERO, sign: () => ZERO, // wherever they have a derivative at all
 };
 
 export function differentiate(x, name) {
@@ -217,7 +218,9 @@ export function differentiate(x, name) {
       return sum(...x.factors.map((factor, i) => prod(x.c, differentiate(factor, name), ...x.factors.filter((_, j) => j !== i))));
     case 'fn': { // chain rule
       const inner = differentiate(x.arg, name);
-      return isNumber(inner, 0) ? ZERO : prod(RULES[x.name](x.arg), inner);
+      if (isNumber(inner, 0)) return ZERO;
+      if (!RULES[x.name]) throw new Error(`There is no formula for the derivative of ${x.name} here`);
+      return prod(RULES[x.name](x.arg), inner);
     }
     case 'pow': {
       const { base, exp } = x;

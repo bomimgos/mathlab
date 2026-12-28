@@ -1,3 +1,7 @@
+import { formatNumber } from '../core/format.js';
+
+export { formatNumber };
+
 /**
  * Create an element. Strings become text nodes, never markup, so names and formulas from an opened file
  * cannot inject anything into the page.
@@ -22,16 +26,6 @@ export function mathText(text) {
     fragment.append(part.startsWith('_') ? h('sub', {}, part.slice(1)) : part);
   }
   return fragment;
-}
-
-export function formatNumber(x, digits = 6) {
-  if (x === null || Number.isNaN(x)) return 'undefined';
-  if (!Number.isFinite(x)) return x > 0 ? '∞' : '−∞';
-  const size = Math.abs(x);
-  if (size === 0) return '0';
-  if (size < 1e-12) return '≈ 0'; // rounding residue of an exact zero
-  const text = size >= 1e6 || size < 1e-4 ? x.toExponential(4) : String(Number(x.toPrecision(digits)));
-  return text.replaceAll('-', '−');
 }
 
 export const formatValue = (value) => (Array.isArray(value) ? `(${value.map((x) => formatNumber(x, 5)).join(', ')})`

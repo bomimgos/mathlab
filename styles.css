@@ -37,26 +37,61 @@ kbd { font: var(--small) var(--font); color: var(--quiet); white-space: nowrap; 
 
 /* Layout: the viewport fills the window and everything else lies on top of it. */
 #app { position: fixed; inset: 0; }
-.viewport { position: absolute; inset: var(--bar) var(--side) var(--foot); overflow: hidden; background: linear-gradient(var(--sky), var(--floor)); }
+.stage { position: absolute; inset: var(--bar) var(--side) var(--foot); overflow: hidden; }
+.pane { position: absolute; inset: 0; overflow: hidden; padding: 0; border: 0 !important; }
+.viewport, .plane-pane { background: linear-gradient(var(--sky), var(--floor)); }
+.no-right .stage { right: 0; }
+.no-left .stage { left: 0; }
+.no-right .right, .no-left .left { display: none; }
 .viewport canvas { display: block; touch-action: none; }
 .topbar, .status, .panel { position: absolute; background: var(--panel); }
 .topbar { inset: 0 0 auto; height: var(--bar); display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line); }
 .topbar h1 { font-size: var(--large); font-weight: 600; margin-right: 6px; }
-.topbar nav, .topbar .tools { display: flex; gap: 2px; }
+.topbar nav, .topbar .tools, .tool-tabs, .modes { display: flex; gap: 2px; white-space: nowrap; }
 .topbar .tools { margin-left: auto; }
 .topbar .search { border: 1px solid var(--line); margin-left: 6px; }
 .panel { top: var(--bar); bottom: var(--foot); width: var(--side); overflow-y: auto; scrollbar-width: thin; }
 .left { left: 0; border-right: 1px solid var(--line); }
 .right { right: 0; border-left: 1px solid var(--line); }
 .toggle-left .left, .toggle-right .right { display: none; }
-.toggle-left .viewport { left: 0; }
-.toggle-right .viewport { right: 0; }
+.toggle-left .stage { left: 0; }
+.toggle-right .stage { right: 0; }
 .status { inset: auto 0 0; height: var(--foot); display: flex; align-items: center; gap: 16px; padding: 0 14px; border-top: 1px solid var(--line); color: var(--quiet); font-size: var(--small); white-space: nowrap; }
 .status .hover { overflow: hidden; text-overflow: ellipsis; color: var(--text); white-space: pre; }
 .status .message { margin-left: auto; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .narrow { display: none; }
 
-/* Viewport overlays */
+/* Tabs, and one tool or two side by side. In a split the properties move under the list, which leaves the middle to the tools. */
+.tool-tabs { align-self: stretch; }
+.tool-tabs button { border-radius: 0; color: var(--quiet); padding-inline: 11px; box-shadow: inset 0 -2px transparent; }
+.tool-tabs button:hover { color: var(--text); }
+.tool-tabs .shown { color: var(--text); box-shadow: inset 0 -2px #56606d; }
+.tool-tabs [aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px var(--select); }
+.modes { gap: 0; border: 1px solid var(--line); border-radius: 6px; margin: 0 4px; }
+.modes button { padding: 3px 9px; color: var(--quiet); }
+.modes [aria-pressed="true"] { background: #324566; color: var(--text); }
+.pane-head { position: absolute; z-index: 3; top: 0; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--quiet); font-size: var(--small); }
+.pane-head.active { color: var(--text); box-shadow: inset 0 2px var(--select); }
+.pane-head button { padding: 2px 8px; }
+.cover-head { z-index: 6; color: var(--text); background: var(--raised); }
+.cover { position: absolute; z-index: 5; top: 28px; bottom: 0; }
+.split .pane { top: 28px; }
+.divider { position: absolute; z-index: 4; top: 0; bottom: 0; width: 9px; margin-left: -5px; cursor: col-resize; touch-action: none; }
+.divider::before { content: ""; position: absolute; inset: 0 4px; background: #4a525c; }
+.divider:hover::before { inset: 0 3px; background: var(--select); }
+.split:not(.no-right) .left { bottom: 50%; }
+.split .right { left: 0; right: auto; top: 50%; border: 0; border-right: 1px solid var(--line); border-top: 1px solid #4a525c; }
+.split .stage { right: 0; }
+.split .outliner-body:has(+ .readings:not(:empty, [hidden])) { max-height: 66%; }
+.split.toggle-right .left { bottom: var(--foot); }
+.split.toggle-left:not(.toggle-right) .right { top: var(--bar); border-top: 0; }
+.split.toggle-left:not(.toggle-right, .no-right) .stage { left: var(--side); }
+
+/* Overlays of the 3D view and the plane */
+.plane { display: block; touch-action: none; }
+.zoom { position: absolute; top: 10px; right: 10px; display: grid; border: 1px solid #434950; border-radius: 7px; overflow: hidden; background: var(--panel); }
+.zoom button { width: 32px; height: 30px; padding: 0; border-radius: 0; font-size: var(--large); }
+.zoom button + button { border-top: 1px solid #434950; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .label { position: absolute; top: 0; left: 0; font: var(--small) var(--font); color: #b4bbc4; will-change: transform; white-space: nowrap; }
 
@@ -98,6 +133,23 @@ kbd { font: var(--small) var(--font); color: var(--quiet); white-space: nowrap; 
 .parameter .field label { grid-template-columns: auto minmax(0, 1fr); gap: 7px; }
 .parameter .result { color: var(--quiet); padding-top: 6px; }
 
+.expression { display: flex; align-items: flex-start; gap: 2px; padding: 3px 4px; border-radius: 5px; background: #262a2f; margin-bottom: 4px; }
+.expression.selected { background: #324566; }
+.expression .field { flex: 1; margin: 0; }
+.expression .field label { display: block; }
+.expression .field label span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.expression .field input { font-size: 14px; }
+.expression .result { color: var(--quiet); padding: 6px 4px 0; white-space: nowrap; }
+.expression.selected .result { color: var(--text); }
+.expression .remove { color: var(--quiet); padding: 5px 6px; }
+.expression .problem { padding: 4px 2px; }
+.expression.selected .problem { color: #ffc4b8; }
+.swatch-button { flex: none; padding: 9px 7px; line-height: 0; }
+.swatch-button .swatch { display: block; width: 13px; height: 13px; border: 2px solid transparent; }
+.swatch-button.blank .swatch { border-color: #56606d !important; background: transparent !important; }
+.new-line { margin: 0 8px 8px; }
+.new-line input { flex: 1; font-size: 14px; background: var(--ground); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; }
+
 input[type=range] { appearance: none; width: 100%; height: 20px; margin: 3px 0 0; background: none; cursor: pointer; --at: 50%; }
 input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(to right, var(--select) var(--at), #474d55 var(--at)); }
 input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: linear-gradient(to right, var(--select) var(--at), #474d55 var(--at)); }
@@ -109,10 +161,12 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; bord
 .inspector-body .empty { padding: 2px 0; }
 .inspector-body header { display: grid; gap: 2px; margin-bottom: 6px; }
 .kind { color: var(--quiet); font-size: var(--small); }
+strong { font-size: var(--large); font-weight: 600; }
 input.name { font-size: var(--large); font-weight: 600; background: none; border: 1px solid transparent; border-radius: 5px; padding: 3px 6px; margin-left: -7px; }
 input.name:hover { border-color: var(--line); }
 section { padding: 12px 0 4px; }
 section + section { border-top: 1px solid var(--line); }
+.inspector-body section:not(:has(.field:not([hidden]))) { display: none; }
 h3 { margin-bottom: 8px; color: var(--quiet); }
 .field { margin-bottom: 7px; }
 .field label { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; }
@@ -192,13 +246,16 @@ mtd { text-align: left; padding: 2px 4px; }
 /* Narrow screens: the panels become one sheet over the lower half, closed until asked for. */
 @media (max-width: 820px) {
   :root { --foot: 46px; }
-  .viewport, .toggle-left .viewport, .toggle-right .viewport { left: 0; right: 0; }
+  .stage, .toggle-left .stage, .toggle-right .stage { left: 0; right: 0; }
+  .modes { display: none; }
+  .topbar { overflow-x: auto; scrollbar-width: none; }
+  .topbar .tools [data-command="edit.redo"] { display: none; }
   .topbar h1, .topbar .wide { display: none; } /* Appearance is in the View menu too */
   .topbar { gap: 2px; padding: 0 6px; }
   .panel { display: none; top: auto; left: 0; right: 0; width: auto; height: 46dvh; border: 0; border-top: 1px solid var(--line); }
   .toggle-left .left { display: flex; }
-  .toggle-right .right { display: block; }
-  .toggle-left .viewport, .toggle-right .viewport { bottom: calc(var(--foot) + 46dvh); }
+  .toggle-right:not(.no-right) .right { display: block; }
+  .toggle-left .stage, .toggle-right .stage { bottom: calc(var(--foot) + 46dvh); }
   .narrow { display: block; color: var(--text); padding: 9px 12px; }
   .status { gap: 6px; padding: 0 6px; }
   .stats, .hover { display: none; }

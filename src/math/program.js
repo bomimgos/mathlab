@@ -73,6 +73,38 @@ function liveComponents(op, a, b, variable, n) {
   return live;
 }
 
+const LANCZOS = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
+  12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+
+/** x! for every x that is not a negative whole number, as Γ(x + 1). Whole numbers come out exact. */
+export function factorial(x) {
+  if (Number.isInteger(x)) {
+    if (x < 0) return NaN;
+    if (x > 170) return Infinity;
+    let product = 1;
+    for (let i = 2; i <= x; i++) product *= i;
+    return product;
+  }
+  if (x < -0.5) return Math.PI / (Math.sin(-Math.PI * x) * factorial(-x - 1)); // reflection: x! (-x-1)! = π / sin(-πx)
+  const t = x + 7.5;
+  const series = LANCZOS.reduce((total, c, i) => (i ? total + c / (x + i) : c));
+  return Math.sqrt(2 * Math.PI) * t ** (x + 0.5) * Math.exp(-t) * series;
+}
+
+/** The derivative of log Γ, and the derivative of that, from their asymptotic series. */
+function digamma(x) {
+  let first = 0, second = 0;
+  for (; x < 8; x++) { first -= 1 / x; second += 1 / (x * x); }
+  const r = 1 / (x * x);
+  return [first + Math.log(x) - 0.5 / x - r * (1 / 12 - r * (1 / 120 - r * (1 / 252 - r / 240))),
+    second + 1 / x + r / 2 + (r / x) * (1 / 6 - r * (1 / 30 - r * (1 / 42 - r / 30)))];
+}
+
+function factorialRule(x, d) {
+  const value = factorial(x), [first, second] = digamma(x + 1);
+  d[0] = value; d[1] = value * first; d[2] = value * (first * first + second);
+}
+
 /**
  * phi(x) for the less common operations, writing phi, phi' and phi'' into d. The chain rule in `unary` below
  * needs nothing else.
@@ -86,6 +118,12 @@ const UNARY = {
   cosh: (x, d) => { d[0] = Math.cosh(x); d[1] = Math.sinh(x); d[2] = d[0]; },
   tanh: (x, d) => { const t = Math.tanh(x); d[0] = t; d[1] = 1 - t * t; d[2] = -2 * t * d[1]; },
   log: (x, d) => { d[0] = Math.log(x); d[1] = x > 0 ? 1 / x : NaN; d[2] = -d[1] * d[1]; },
+  // Steps are flat, and have no derivative where they jump.
+  floor: (x, d) => { d[0] = Math.floor(x); d[1] = d[2] = x === d[0] ? NaN : 0; },
+  ceil: (x, d) => { d[0] = Math.ceil(x); d[1] = d[2] = x === d[0] ? NaN : 0; },
+  round: (x, d) => { d[0] = Math.round(x); d[1] = d[2] = x - Math.floor(x) === 0.5 ? NaN : 0; },
+  sign: (x, d) => { d[0] = Math.sign(x); d[1] = d[2] = x === 0 ? NaN : 0; },
+  factorial: (x, d) => factorialRule(x, d),
   // |x| has a corner at 0: the value exists there, the derivative does not.
   abs: (x, d) => { d[0] = Math.abs(x); d[1] = x > 0 ? 1 : x < 0 ? -1 : NaN; d[2] = x === 0 ? NaN : 0; },
 };

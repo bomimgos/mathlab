@@ -1,5 +1,6 @@
 /** Object names: keeping them unique, and renaming a parameter everywhere it is used. */
 import { freeNames, isBuiltinName, parse, renameInSource } from '../math/parser.js';
+import { definitionHead, parseRelation, relationLocals, relationTrees, renameInRelation } from '../math/relation.js';
 import { RESERVED_NAMES } from './registry.js';
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z_0-9]*$/;
@@ -13,9 +14,15 @@ export function nameProblem(document, name, { symbol, except } = {}) {
     if (isBuiltinName(name)) return `“${name}” already has a meaning in formulas`;
     if (RESERVED_NAMES.includes(name)) return `“${name}” is reserved as a variable`;
   }
-  const taken = document.all().some((object) => object.id !== except && object.name === name);
-  return taken ? `“${name}” is already used` : null;
+  return isTaken(document, name, { symbol, except }) ? `“${name}” is already used` : null;
 }
+
+/** Whether an object has a line such as f(x) = …, which gives the name f a meaning. */
+const defines = (document, { type, props }, name) => Object.entries(document.registry.get(type).props)
+  .some(([prop, { kind }]) => kind === 'relation' && definitionHead(props[prop])?.name === name);
+
+export const isTaken = (document, name, { symbol, except } = {}) =>
+  document.all().some((object) => object.id !== except && (object.name === name || (symbol && defines(document, object, name))));
 
 /** `wanted` itself if it is free, otherwise the first free numbered variant. */
 export function uniqueName(document, wanted, { symbol = false, also = [] } = {}) {
@@ -46,6 +53,8 @@ export function renameObject(document, id, name) {
         for (const [prop, spec] of Object.entries(document.registry.get(other.type).props)) {
           if (spec.kind === 'expr' && uses(other.props[prop], object.name, spec.locals)) {
             patch[prop] = renameInSource(other.props[prop], object.name, name);
+          } else if (spec.kind === 'relation' && usedInRelation(other.props[prop], object.name)) {
+            patch[prop] = renameInRelation(other.props[prop], object.name, name);
           }
         }
         edit.setProps(other.id, patch);
@@ -57,4 +66,11 @@ export function renameObject(document, id, name) {
 
 function uses(source, name, locals) {
   try { return freeNames(parse(source), locals).includes(name); } catch { return false; }
+}
+
+function usedInRelation(source, name) {
+  try {
+    const relation = parseRelation(source);
+    return relationTrees(relation).some((tree) => freeNames(tree, relationLocals(relation)).includes(name));
+  } catch { return false; }
 }

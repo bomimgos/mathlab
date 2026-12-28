@@ -9,6 +9,7 @@ export const parameter = {
   title: 'Parameter',
   valueKind: 'scalar',
   symbol: true,
+  home: 'shared',
   props: {
     value: { kind: 'expr', label: 'Value', default: '1' },
     min: { kind: 'number', label: 'Slider from', default: -5, display: true, group: 'Slider' },

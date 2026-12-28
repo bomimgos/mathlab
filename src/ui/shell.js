@@ -1,24 +1,215 @@
-/** The window layout: top bar with menus, side panels and status line around the viewport. */
+/**
+ * The window: a bar with tabs and menus, the panes of the tools in the middle, their panels at the sides, and a status line.
+ *
+ * A tool is { id, title, pane, left, right?, groups?, onShown?, onArranged? }. In One mode the chosen tool fills the
+ * middle. In Split there are two panes side by side, and the tabs choose the tool of the active one. The panels always
+ * belong to the active tool. Every pane stays in the page all the time, hidden or not, so that changing tabs neither
+ * loses a scroll position nor starts a 3D view again.
+ */
+import { Emitter } from '../core/emitter.js';
 import { shortcutText } from './commands.js';
 import { h } from './dom.js';
 
-export function createShell({ root, commands, outliner, inspector, gizmo, palette, looks }) {
-  const viewport = h('main', { class: 'viewport', 'aria-label': '3D view' });
-  const hover = h('span', { class: 'hover' });
-  const message = h('span', { class: 'message', role: 'status' });
-  const stats = h('span', { class: 'stats' });
+const narrow = matchMedia('(max-width: 820px)');
 
-  const button = (id, text, extra = {}) => h('button', { type: 'button', 'data-command': id, onclick: () => commands.run(id), ...extra }, text);
+/** Emits 'arranged' after any change of what is where. */
+export class Shell extends Emitter {
+  #tools = new Map();
+  #state = { split: false, panes: [], active: 0, share: 0.5 };
+  #cover = null; // something laid over one pane, such as a compiled page
+  #timer = null;
+
+  constructor({ root, commands, floating }) {
+    super();
+    this.root = root;
+    this.commands = commands;
+    this.stage = h('main', { class: 'stage' });
+    this.left = h('aside', { class: 'panel left', 'aria-label': 'Objects and measurements' });
+    this.right = h('aside', { class: 'panel right', 'aria-label': 'Properties' });
+    this.tabs = h('div', { class: 'tool-tabs', role: 'tablist', 'aria-label': 'Tools' });
+    this.modes = h('div', { class: 'modes', role: 'group', 'aria-label': 'Layout' },
+      h('button', { type: 'button', onclick: () => this.setSplit(false) }, 'One'),
+      h('button', { type: 'button', onclick: () => this.setSplit(true) }, 'Split'));
+    this.hover = h('span', { class: 'hover' });
+    this.message = h('span', { class: 'message', role: 'status' });
+    this.stats = h('span', { class: 'stats' });
+    this.divider = h('div', { class: 'divider', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': 'Resize the two halves' });
+    this.heads = [0, 1].map((slot) => h('header', { class: 'pane-head', hidden: true }, h('span', {}), h('button', { type: 'button', title: 'Close this half', 'aria-label': 'Close this half', onclick: () => this.#close(slot) }, '×')));
+    this.coverHead = h('header', { class: 'pane-head cover-head', hidden: true });
+
+    const button = (id, text, extra = {}) => h('button', { type: 'button', 'data-command': id, onclick: () => commands.run(id), ...extra }, text);
+    this.header = h('header', { class: 'topbar' },
+      h('h1', {}, 'MathLab'), this.tabs, this.modes,
+      h('nav', { 'aria-label': 'Menus' }, ['File', 'Add', 'Examples', 'View'].flatMap((title) => this.#menu(title))),
+      h('div', { class: 'tools' }, button('edit.undo', 'Undo'), button('edit.redo', 'Redo'),
+        button('view.appearance', 'Appearance', { class: 'wide' }), button('app.commands', 'Search', { class: 'search' })));
+    const footer = h('footer', { class: 'status' },
+      button('view.objects', 'Objects', { class: 'narrow' }), button('view.properties', 'Properties', { class: 'narrow' }),
+      this.hover, this.message, this.stats);
+    this.stage.append(...this.heads, this.divider, this.coverHead);
+    root.append(this.stage, this.header, this.left, this.right, footer, ...floating);
+    this.#resizing();
+    // On a small screen there is room for one tool at a time.
+    narrow.addEventListener('change', () => this.arrange());
+  }
+
+  add(tool) {
+    this.#tools.set(tool.id, tool);
+    tool.pane.classList.add('pane');
+    tool.pane.hidden = true;
+    this.stage.append(tool.pane);
+    tool.pane.addEventListener('pointerdown', () => this.#activate(tool.id), true);
+    tool.pane.addEventListener('focusin', () => this.#activate(tool.id));
+    this.tabs.append(h('button', { type: 'button', role: 'tab', 'data-tool': tool.id, onclick: () => this.open(tool.id) }, tool.title));
+    if (!this.#state.panes.length) this.#state.panes = [tool.id, tool.id];
+  }
+
+  get split() { return this.#state.split && !narrow.matches; }
+  get active() { return this.#tools.get(this.#state.panes[this.split ? this.#state.active : 0]); }
+  /** Ids of the tools in view, from left to right. */
+  get visible() { return this.split ? [...this.#state.panes] : [this.active.id]; }
+
+  save() { return structuredClone(this.#state); }
+
+  restore(saved) {
+    const known = [...this.#tools.keys()];
+    const panes = Array.isArray(saved?.panes) && saved.panes.length === 2 && saved.panes.every((id) => known.includes(id)) ? saved.panes : null;
+    if (panes) {
+      this.#state = {
+        panes, split: saved.split === true && panes[0] !== panes[1], active: saved.active === 1 && saved.split === true ? 1 : 0,
+        share: Number.isFinite(saved.share) ? Math.max(0.2, Math.min(0.8, saved.share)) : 0.5,
+      };
+    }
+    this.arrange();
+  }
+
+  /** Bring a tool to the front: in its own pane when it is in view, otherwise in the active one. */
+  open(id) {
+    this.uncover();
+    const { panes } = this.#state;
+    const at = panes.indexOf(id);
+    if (this.split && at >= 0) this.#state.active = at;
+    else panes[this.split ? this.#state.active : 0] = id;
+    this.arrange();
+  }
+
+  setSplit(split) {
+    if (split === this.#state.split && split === this.split) return;
+    this.uncover();
+    const { panes } = this.#state;
+    if (split) {
+      if (panes[0] === panes[1]) panes[1] = [...this.#tools.keys()].find((id) => id !== panes[0]);
+      this.#state.active = 0;
+    } else panes[0] = panes[this.#state.active];
+    this.#state.split = split;
+    if (!split) this.#state.active = 0;
+    this.arrange();
+  }
+
+  /**
+   * Lay something over the half beside a tool, or over the tool itself where there is only one pane.
+   * @param {{element: HTMLElement, title: string, beside: string, onClose?: () => void}} cover
+   */
+  cover({ element, title, beside, onClose }) {
+    this.uncover();
+    const slot = this.split ? 1 - Math.max(0, this.#state.panes.indexOf(beside)) : 0;
+    const below = this.#tools.get(this.split ? this.#state.panes[slot] : beside);
+    this.#cover = { element, slot, onClose };
+    element.classList.add('cover');
+    this.stage.append(element);
+    this.coverHead.replaceChildren(h('span', {}, title), h('button', { type: 'button', onclick: () => this.uncover() }, `Back to ${below.title}`));
+    this.arrange();
+  }
+
+  get covered() { return this.#cover !== null; }
+
+  uncover() {
+    if (!this.#cover) return;
+    const { element, onClose } = this.#cover;
+    this.#cover = null;
+    element.classList.remove('cover');
+    element.remove();
+    onClose?.();
+    this.arrange();
+  }
+
+  #close(slot) {
+    this.#state.active = 1 - slot;
+    this.setSplit(false);
+  }
+
+  #activate(id) {
+    if (!this.split || this.active.id === id) return;
+    this.#state.active = this.#state.panes.indexOf(id);
+    this.arrange();
+  }
+
+  /** Put everything where the state says. */
+  arrange() {
+    const { split } = this, { panes, share } = this.#state, { active } = this;
+    const half = (slot) => (split ? (slot ? { left: `${share * 100}%`, right: '0' } : { left: '0', right: `${(1 - share) * 100}%` }) : { left: '0', right: '0' });
+    this.root.classList.toggle('split', split);
+    this.root.classList.toggle('no-right', !active.right);
+    this.root.classList.toggle('no-left', !active.left);
+    this.root.dataset.tool = active.id;
+    for (const tool of this.#tools.values()) {
+      const slot = split ? panes.indexOf(tool.id) : tool === active ? 0 : -1;
+      const wasHidden = tool.pane.hidden;
+      tool.pane.hidden = slot < 0;
+      if (slot >= 0) Object.assign(tool.pane.style, half(slot));
+      if (slot >= 0 && wasHidden) tool.onShown?.();
+    }
+    this.heads.forEach((head, slot) => {
+      head.hidden = !split;
+      Object.assign(head.style, half(slot));
+      head.firstChild.textContent = this.#tools.get(panes[slot]).title;
+      head.classList.toggle('active', panes[slot] === active.id);
+    });
+    this.divider.hidden = !split;
+    this.divider.style.left = `${share * 100}%`;
+    this.divider.ariaValueNow = String(Math.round(share * 100));
+    this.coverHead.hidden = !this.#cover;
+    if (this.#cover) for (const element of [this.coverHead, this.#cover.element]) Object.assign(element.style, half(this.#cover.slot));
+    for (const [side, content] of [[this.left, active.left], [this.right, active.right]]) {
+      const wanted = [content ?? []].flat();
+      if (wanted.length !== side.children.length || wanted.some((element, i) => side.children[i] !== element)) side.replaceChildren(...wanted);
+    }
+    for (const tab of this.tabs.children) {
+      tab.ariaSelected = String(tab.dataset.tool === active.id);
+      tab.classList.toggle('shown', split && panes.includes(tab.dataset.tool));
+    }
+    [...this.modes.children].forEach((mode, i) => { mode.ariaPressed = String(Boolean(i) === split); });
+    for (const tool of this.#tools.values()) if (!tool.pane.hidden) tool.onArranged?.({ split });
+    this.setHover('');
+    this.refresh();
+    this.emit('arranged');
+  }
+
+  #resizing() {
+    const set = (share) => { this.#state.share = Math.max(0.2, Math.min(0.8, share)); this.arrange(); };
+    this.divider.addEventListener('pointerdown', (event) => { this.divider.setPointerCapture(event.pointerId); event.preventDefault(); });
+    this.divider.addEventListener('pointermove', (event) => {
+      if (!this.divider.hasPointerCapture(event.pointerId)) return;
+      const box = this.stage.getBoundingClientRect();
+      set((event.clientX - box.left) / box.width);
+    });
+    this.divider.addEventListener('dblclick', () => set(0.5));
+    this.divider.addEventListener('keydown', (event) => {
+      const step = { ArrowLeft: -0.05, ArrowRight: 0.05 }[event.key];
+      if (step) { event.preventDefault(); set(this.#state.share + step); }
+    });
+  }
 
   /** A menu lists the commands of one group. The popover attribute gives dismissal and Escape for free. */
-  function menu(title, group) {
+  #menu(title) {
+    const { commands } = this;
     const list = h('div', { popover: 'auto', class: 'menu', role: 'menu' });
-    const opener = h('button', { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, title);
+    const opener = h('button', { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-menu': title }, title);
     opener.popoverTargetElement = list;
     list.addEventListener('beforetoggle', (event) => {
       opener.ariaExpanded = String(event.newState === 'open');
       if (event.newState !== 'open') return;
-      list.replaceChildren(...commands.all().filter((command) => command.group === group).map((command) => h('button', {
+      list.replaceChildren(...commands.all().filter((command) => command.group === title && commands.applies(command)).map((command) => h('button', {
         type: 'button', role: command.checked ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': command.checked && String(command.checked()),
         disabled: !commands.enabled(command.id),
         onclick: () => { list.hidePopover(); commands.run(command.id); },
@@ -38,41 +229,32 @@ export function createShell({ root, commands, outliner, inspector, gizmo, palett
     return [opener, list];
   }
 
-  const header = h('header', { class: 'topbar' },
-    h('h1', {}, 'MathLab'),
-    h('nav', { 'aria-label': 'Menus' }, menu('File', 'File'), menu('Add', 'Add'), menu('Examples', 'Example'), menu('View', 'View')),
-    h('div', { class: 'tools' }, button('edit.undo', 'Undo'), button('edit.redo', 'Redo'),
-      button('view.appearance', 'Appearance', { class: 'wide' }), button('app.commands', 'Search', { class: 'search' })));
-  const left = h('aside', { class: 'panel left', 'aria-label': 'Objects and measurements' }, outliner, inspector.readings);
-  const right = h('aside', { class: 'panel right', 'aria-label': 'Properties' }, inspector.element);
-  const footer = h('footer', { class: 'status' },
-    button('view.objects', 'Objects', { class: 'narrow' }), button('view.properties', 'Properties', { class: 'narrow' }),
-    hover, message, stats);
-  viewport.append(gizmo);
-  root.append(viewport, header, left, right, footer, looks, palette);
+  setHover(text) { this.hover.textContent = text; }
+  setStats(text) { if (this.stats.textContent !== text) this.stats.textContent = text; }
 
-  let timer;
-  return {
-    viewport,
-    setHover(text) { hover.textContent = text; },
-    setStats(text) { if (stats.textContent !== text) stats.textContent = text; },
-    /** A short message in the status line. */
-    report(text) {
-      message.textContent = text;
-      clearTimeout(timer);
-      timer = setTimeout(() => { message.textContent = ''; }, 6000);
-    },
-    togglePanel(side) {
-      root.classList.toggle(`toggle-${side}`);
-      // On a narrow screen the panels share one place, so opening one closes the other.
-      if (matchMedia('(max-width: 820px)').matches) root.classList.remove(`toggle-${side === 'left' ? 'right' : 'left'}`);
-    },
-    refresh() {
-      for (const element of header.querySelectorAll('[data-command]')) {
-        const command = commands.get(element.dataset.command);
-        element.disabled = !commands.enabled(command.id);
-        element.title = [command.describe?.() ?? command.title, shortcutText(command)].filter(Boolean).join('  ');
-      }
-    },
-  };
+  /** A short message in the status line. */
+  report(text) {
+    this.message.textContent = text;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => { this.message.textContent = ''; }, 6000);
+  }
+
+  togglePanel(side) {
+    this.root.classList.toggle(`toggle-${side}`);
+    // On a narrow screen the panels share one place, so opening one closes the other.
+    if (narrow.matches) this.root.classList.remove(`toggle-${side === 'left' ? 'right' : 'left'}`);
+  }
+
+  refresh() {
+    const { commands } = this;
+    for (const element of this.root.querySelectorAll(':scope > header [data-command]')) {
+      const command = commands.get(element.dataset.command);
+      if (!command) continue;
+      element.disabled = !commands.enabled(command.id);
+      element.title = [command.describe?.() ?? command.title, shortcutText(command)].filter(Boolean).join('  ');
+    }
+    for (const opener of this.header.querySelectorAll('[data-menu]')) {
+      opener.hidden = !commands.all().some((command) => command.group === opener.dataset.menu && commands.applies(command));
+    }
+  }
 }
